@@ -26,7 +26,7 @@ class DebugFolder:
     """Helper to manage debug folder structure."""
     def __init__(self, base_path="debug"):
         self.base_path = Path(base_path)
-        self.base_path.mkdir(exist_ok=True)
+        self.base_path.mkdir(parents=True, exist_ok=True)
         self.steps = {}
     
     def get_step_dir(self, step_name):
@@ -224,7 +224,7 @@ def main():
     parser.add_argument(
         '--input', '-i',
         type=str,
-        default='/home/hanchuanyi/workspace/IQC/pipeline_models/yolo_obb_screen/datasets/test_images/膜厚测试仪/Image_20260108112001133.jpg',
+        default='/home/hanchuanyi/workspace/IQC/pipeline_IQC/data/batch_test/膜厚测试仪/Image_20260108112705384.jpg',
         help='Input image path (default: example image)'
     )
     
@@ -259,10 +259,17 @@ def main():
     parser.add_argument(
         '--rec-model',
         type=str,
-        default='PP-OCRv5_server_rec',
-        help='Text recognition model name (default: PP-OCRv5_server_rec)'
+        default='PP-OCRv5_mobile_rec',
+        help='Text recognition model name (default: PP-OCRv5_mobile_rec)'
     )
     
+    parser.add_argument(
+        '--rec-model-dir',
+        type=str,
+        default='/home/hanchuanyi/workspace/IQC/pipeline_IQC/models/text_rec_model/mobile',
+        help='Custom text recognition inference model directory (overrides --rec-model)'
+    )
+
     parser.add_argument(
         '--device',
         type=str,
@@ -520,8 +527,9 @@ def main():
         print("  Error: No matching text region found for any red frame!")
         return
     
-    print(f"  Loading text recognition model: {args.rec_model}")
-    text_rec_model = TextRecognition(model_name=args.rec_model, device=args.device)
+    print(f"  Loading text recognition model...")
+
+    text_rec_model = TextRecognition(model_name=args.rec_model, model_dir=args.rec_model_dir, device=args.device)
     
     # Process each matched result
     all_recognition_results = []
@@ -542,39 +550,27 @@ def main():
         # Save cropped region with field ID
         roi_path = debug.save_image("04_text_recognition", f"field_{frame_id}_roi.jpg", roi_img)
         
-        # Recognize text
         rec_output = text_rec_model.predict(input=str(roi_path), batch_size=1)
         
         recognized_text = ""
         rec_results = []
         for res in rec_output:
-            # Handle different PaddleOCR output formats
-            texts_data = None
-            if hasattr(res, 'texts'):
-                texts_data = res.texts
-            elif isinstance(res, dict) and 'texts' in res:
-                texts_data = res['texts']
-            elif isinstance(res, dict) and 'rec_text' in res:
-                # Alternative format with rec_text field
-                texts_data = [(res['rec_text'], res.get('rec_score', 0.0))]
-            
-            if texts_data:
-                for idx, item in enumerate(texts_data):
-                    # Handle both tuple format (text, conf) and dict format
-                    if isinstance(item, (tuple, list)) and len(item) >= 2:
-                        text, conf = item[0], item[1]
-                    elif isinstance(item, dict):
-                        text = item.get('text', '')
-                        conf = item.get('confidence', item.get('conf', 0.0))
-                    else:
-                        text = str(item)
-                        conf = 0.0
-                    
-                    recognized_text += text
-                    rec_results.append({
-                        "text": text,
-                        "confidence": float(conf)
-                    })
+            data = None
+            if hasattr(res, "res"):
+                data = res.res
+            elif isinstance(res, dict) and "res" in res:
+                data = res["res"]
+            elif isinstance(res, dict):
+                data = res
+
+            if data and "rec_text" in data:
+                text = data.get("rec_text", "")
+                conf = data.get("rec_score", 0.0)
+                recognized_text += text
+                rec_results.append({
+                    "text": text,
+                    "confidence": float(conf)
+                })
         
         # Visualize recognized text
         img_rec_vis = roi_img.copy()
