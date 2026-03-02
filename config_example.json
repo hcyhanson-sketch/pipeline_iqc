@@ -1,0 +1,12 @@
+{
+  "input": "/home/hanchuanyi/workspace/IQC/pipeline_IQC/data/batch_test/007_涡流测厚仪/260109_相机已调试",
+  "template": "/home/hanchuanyi/workspace/IQC/pipeline_models/datasets/modual_image/膜厚测试仪_3_ROI.png",
+  "screen_detect_model": "/home/hanchuanyi/workspace/IQC/pipeline_models/yolo_obb_screen/runs/obb/train/weights/best.pt",
+  "debug_dir": "debug",
+  "det_model": "PP-OCRv5_server_det",
+  "rec_model": "PP-OCRv5_mobile_rec",
+  "rec_model_dir": "/home/hanchuanyi/workspace/IQC/pipeline_IQC/models/text_rec_model/mobile",
+  "device": "gpu:0",
+  "iou_threshold": 0.0,
+  "crop_margin": 5
+}
