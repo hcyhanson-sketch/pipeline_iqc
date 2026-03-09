@@ -13,6 +13,7 @@ from paddleocr import TextDetection, TextRecognition
 import json
 import shutil
 from datetime import datetime
+from tqdm import tqdm
 
 
 # imports may be used either as part of package or when script is run directly
@@ -49,6 +50,22 @@ class Pipeline:
         # current ground truth for result visualization
         self._current_gt = None
         # detailed statistics for each step
+        self.stats = {
+            "total_images": 0,
+            "images_loaded": 0,
+            "screen_detected": 0,
+            "text_detected": 0,
+            "text_matched": 0,
+            "text_recognized": 0,
+            "results_correct": 0,
+        }
+
+    def _log(self, msg: str):
+        self.batch_logs.append(msg)
+
+    def _reset_run_stats(self):
+        """Reset per-run logs and statistics."""
+        self.batch_logs = []
         self.stats = {
             "total_images": 0,
             "images_loaded": 0,
@@ -120,7 +137,6 @@ class Pipeline:
         with open(logs_path, "w", encoding="utf-8") as f:
             for log_entry in self.batch_logs:
                 f.write(log_entry + "\n")
-        print(f"\nResults saved to {output_dir}")
 
     def parse_label_file(self, label_path: str) -> dict:
         """Parse directory-level Label.txt.
@@ -143,7 +159,7 @@ class Pipeline:
                     annos = json.loads(parts[1])
                 except Exception as e:
                     # log but continue so other lines still processed
-                    print(f"Warning: could not parse JSON annotation on line '{line}': {e}")
+                    self._log(f"Warning: could not parse JSON annotation on line '{line}': {e}")
                     continue
                 if isinstance(annos, list) and annos:
                     first = annos[0]
@@ -198,9 +214,9 @@ class Pipeline:
         base = os.path.join(output_dir, "debug")
         self.debug = DebugFolder(os.path.join(base, input_img_name))
 
-    def run(self):
+    def _run_single(self, input_path: str, output_dir: str):
+        """Run pipeline for one input/output pair."""
         # validate input and locate template according to input type
-        input_path = self.cfg.get("input")
         if not input_path:
             raise RuntimeError("input not specified in configuration")
 
@@ -221,10 +237,9 @@ class Pipeline:
             self.base_name = None
 
         # Clear output directory if it exists
-        output_dir = self.cfg.get("output", "output")
         if os.path.exists(output_dir):
             shutil.rmtree(output_dir)
-            print(f"Cleared existing output directory: {output_dir}")
+            self._log(f"Cleared existing output directory: {output_dir}")
 
         # Determine template path
         template_path = self.cfg.get("template")
@@ -259,6 +274,8 @@ class Pipeline:
             raise FileNotFoundError(f"screen_detect_model not found: {screen_model}")
 
         # Initialize debug folder now that input name is known
+        self.cfg["input"] = input_path
+        self.cfg["output"] = output_dir
         self.cfg["template"] = template_path
         self._init_debug()
 
@@ -273,16 +290,17 @@ class Pipeline:
         if os.path.isdir(input_path):
             label_file = os.path.join(input_path, "Label.txt")
             labels = self.parse_label_file(label_file)
-            print(f"Loaded {len(labels)} label entries from {label_file}")
+            self._log(f"Loaded {len(labels)} label entries from {label_file}")
             self.stats["total_images"] = len(labels)
             total = 0
             correct = 0
             count = 0
-            for rel, gt in labels.items():
+            pbar = tqdm(labels.items(), total=len(labels), desc="Processing", ncols=100)
+            for rel, gt in pbar:
                 count += 1
                 log_msg = f"[{count}/{len(labels)}] Processing: {rel}"
-                print(log_msg)
-                self.batch_logs.append(log_msg)
+                self._log(log_msg)
+                pbar.set_postfix_str(os.path.basename(rel))
                 # try original path first
                 img_file = os.path.normpath(os.path.join(input_path, rel))
                 if not os.path.exists(img_file):
@@ -294,13 +312,11 @@ class Pipeline:
                             img_file = alt
                         else:
                             warn_msg = f"Warning: image not found for label entry '{rel}'"
-                            print(warn_msg)
-                            self.batch_logs.append(warn_msg)
+                            self._log(warn_msg)
                             continue
                     else:
                         warn_msg = f"Warning: image not found for label entry '{rel}'"
-                        print(warn_msg)
-                        self.batch_logs.append(warn_msg)
+                        self._log(warn_msg)
                         continue
                 self.stats["images_loaded"] += 1
                 total += 1
@@ -311,8 +327,7 @@ class Pipeline:
                     result = self.process_image(img_file, gt=gt)
                     if result is None:
                         error_log = f"  ✗ ERROR: Failed to process image"
-                        print(error_log)
-                        self.batch_logs.append(error_log)
+                        self._log(error_log)
                         self._move_debug_to_error()
                         continue
                     # Update statistics based on pipeline success at each step
@@ -329,20 +344,19 @@ class Pipeline:
                         correct += 1
                         self.stats["results_correct"] += 1
                         result_log = f"  ✓ PASS: predicted '{pred}' matches expected '{gt}'"
-                        print(result_log)
-                        self.batch_logs.append(result_log)
+                        self._log(result_log)
                     else:
                         result_log = f"  ✗ FAIL: predicted '{pred}' != expected '{gt}'"
-                        print(result_log)
-                        self.batch_logs.append(result_log)
+                        self._log(result_log)
                         self._move_debug_to_error()
                 except Exception as e:
                     error_log = f"  ✗ ERROR: {str(e)}"
-                    print(error_log)
-                    self.batch_logs.append(error_log)
+                    self._log(error_log)
                     self._move_debug_to_error()
+            pbar.close()
             accuracy = correct / total if total else 0.0
-            print(f"\nBatch accuracy: {correct}/{total} = {accuracy:.4f}")
+            print(f"\nCompleted: {correct}/{total} = {accuracy:.4f}")
+            self._log(f"Batch accuracy: {correct}/{total} = {accuracy:.4f}")
             self._save_batch_results(accuracy, total, correct)
             return {"accuracy": accuracy, "total": total, "correct": correct}
 
@@ -381,11 +395,43 @@ class Pipeline:
         self.debug.save_json("summary", "pipeline_results.json", summary)
         return summary
 
+    def run(self):
+        inputs_cfg = self.cfg.get("input")
+        outputs_cfg = self.cfg.get("output")
+        if inputs_cfg is None or outputs_cfg is None:
+            raise RuntimeError("Both 'input' and 'output' must be provided in configuration")
+
+        inputs = inputs_cfg if isinstance(inputs_cfg, list) else [inputs_cfg]
+        outputs = outputs_cfg if isinstance(outputs_cfg, list) else [outputs_cfg]
+
+        if len(inputs) != len(outputs):
+            raise RuntimeError(
+                f"input/output count mismatch: len(input)={len(inputs)} != len(output)={len(outputs)}"
+            )
+
+        all_results = []
+        for idx, (input_path, output_dir) in enumerate(zip(inputs, outputs), start=1):
+            print(f"\n===== Batch Pair {idx}/{len(inputs)} =====")
+            print(f"input : {input_path}")
+            print(f"output: {output_dir}")
+            self._reset_run_stats()
+            result = self._run_single(input_path=input_path, output_dir=output_dir)
+            all_results.append({
+                "index": idx,
+                "input": input_path,
+                "output": output_dir,
+                "result": result,
+            })
+
+        if len(all_results) == 1:
+            return all_results[0]["result"]
+        return all_results
+
     def detect_screen(self, img_orig):
-        print("[Step 1] Screen detection")
+        self._log("[Step 1] Screen detection")
         yolo = self._get_yolo()
         # pass image array directly rather than filename to reduce overhead
-        results = yolo(img_orig)
+        results = yolo(img_orig, verbose=False)
         detections = []
         vis = img_orig.copy()
         for result in results:
@@ -404,7 +450,7 @@ class Pipeline:
                 })
         self.debug.save_image("01_screen_detection", "screen_detected.jpg", vis)
         self.debug.save_json("01_screen_detection", "detections.json", detections)
-        print(f"  Found {len(detections)} screen(s)")
+        self._log(f"  Found {len(detections)} screen(s)")
         return detections
 
     def select_best_screen(self, screens):
@@ -412,7 +458,7 @@ class Pipeline:
         return max(screens, key=lambda x: x.get("confidence", 0))
 
     def detect_text(self, deskewed):
-        print("[Step 2] Text detection")
+        self._log("[Step 2] Text detection")
         det_model = self._get_det_model()
         # run directly on numpy array to skip disk I/O
         det_output = det_model.predict(deskewed, batch_size=1)
@@ -430,11 +476,11 @@ class Pipeline:
                            cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 0, 0), 2)
         self.debug.save_image("02_text_detection", "text_detected.jpg", vis)
         self.debug.save_json("02_text_detection", "detections.json", detections)
-        print(f"  Found {len(detections)} text region(s)")
+        self._log(f"  Found {len(detections)} text region(s)")
         return detections
 
     def match_rois(self, deskewed, text_detections):
-        print("[Step 3] ROI matching")
+        self._log("[Step 3] ROI matching")
         template_result = extract_red_frame_from_template(self.cfg.get("template"))
         if template_result is None:
             raise RuntimeError("could not extract template ROI")
@@ -498,7 +544,7 @@ class Pipeline:
         return matched, unmatched
 
     def recognize_text(self, deskewed, matched):
-        print("[Step 4] Text recognition")
+        self._log("[Step 4] Text recognition")
         rec_model = self._get_rec_model()
         results = []
         for det in matched:
@@ -545,5 +591,5 @@ class Pipeline:
                 "iou_with_template": det.get("iou_with_template",0),
                 "details": rec_details,
             })
-            print(f"    ✓ Field {fid} recognized: {recognized} (conf {results[-1]['confidence']:.4f})")
+            self._log(f"    ✓ Field {fid} recognized: {recognized} (conf {results[-1]['confidence']:.4f})")
         return results

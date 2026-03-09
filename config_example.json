@@ -1,6 +1,16 @@
 {
-  "input": "/home/hanchuanyi/workspace/IQC/pipeline_IQC/data/batch_test/005_膜厚测试仪/",
-  "output": "/home/hanchuanyi/workspace/IQC/pipeline_IQC/debug/005_膜厚测试仪/",
+  "input": [
+    "/home/hanchuanyi/workspace/IQC/pipeline_IQC/data/batch_test/000_高斯计磁铁测试仪/251230_相机已调试",
+    "/home/hanchuanyi/workspace/IQC/pipeline_IQC/data/batch_test/001_性能专项测试设备/251230_相机已调试",
+    "/home/hanchuanyi/workspace/IQC/pipeline_IQC/data/batch_test/002_万用表/260109_相机已调试",
+    "/home/hanchuanyi/workspace/IQC/pipeline_IQC/data/batch_test/005_膜厚测试仪/"
+  ],
+  "output": [
+    "/home/hanchuanyi/workspace/IQC/pipeline_IQC/debug/000_高斯计磁铁测试仪/251230_相机已调试",
+    "/home/hanchuanyi/workspace/IQC/pipeline_IQC/debug/001_性能专项测试设备/251230_相机已调试",
+    "/home/hanchuanyi/workspace/IQC/pipeline_IQC/debug/002_万用表/260109_相机已调试",
+    "/home/hanchuanyi/workspace/IQC/pipeline_IQC/debug/005_膜厚测试仪/"
+  ],
   "template": "/home/hanchuanyi/workspace/IQC/pipeline_models/datasets/modual_image/万用表_3_ROI.png",
   "screen_detect_model": "/home/hanchuanyi/workspace/IQC/pipeline_IQC/models/screen_detect_model/weights/best.pt",
   "det_model": "PP-OCRv5_server_det",
