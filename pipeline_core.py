@@ -11,6 +11,8 @@ from pathlib import Path
 from ultralytics import YOLO
 from paddleocr import TextDetection, TextRecognition
 import json
+import shutil
+from datetime import datetime
 
 
 # imports may be used either as part of package or when script is run directly
@@ -42,6 +44,20 @@ class Pipeline:
         self.yolo = None
         self.det_model = None
         self.rec_model = None
+        # batch processing logs
+        self.batch_logs = []
+        # current ground truth for result visualization
+        self._current_gt = None
+        # detailed statistics for each step
+        self.stats = {
+            "total_images": 0,
+            "images_loaded": 0,
+            "screen_detected": 0,
+            "text_detected": 0,
+            "text_matched": 0,
+            "text_recognized": 0,
+            "results_correct": 0,
+        }
 
     def _get_yolo(self):
         if self.yolo is None:
@@ -51,8 +67,16 @@ class Pipeline:
 
     def _get_det_model(self):
         if self.det_model is None:
-            self.det_model = TextDetection(model_name=self.cfg.get("det_model"),
-                                           device=self.cfg.get("device"))
+            det_model_dir = self.cfg.get("det_model_dir", "")
+            if det_model_dir:
+                # Use custom detection model
+                self.det_model = TextDetection(model_name=self.cfg.get("det_model"),
+                                               model_dir=det_model_dir,
+                                               device=self.cfg.get("device"))
+            else:
+                # Use default paddle model
+                self.det_model = TextDetection(model_name=self.cfg.get("det_model"),
+                                               device=self.cfg.get("device"))
         return self.det_model
 
     def _get_rec_model(self):
@@ -61,6 +85,42 @@ class Pipeline:
                                              model_dir=self.cfg.get("rec_model_dir"),
                                              device=self.cfg.get("device"))
         return self.rec_model
+
+    def _move_debug_to_error(self):
+        """Move current debug folder to error folder."""
+        if self.debug is None or not self.debug.base_path.exists():
+            return
+        debug_path = self.debug.base_path
+        output_dir = self.cfg.get("output", "output")
+        img_name = debug_path.name
+        error_path = os.path.join(output_dir, "error", img_name)
+        os.makedirs(os.path.dirname(error_path), exist_ok=True)
+        if debug_path.exists():
+            shutil.move(str(debug_path), error_path)
+
+    def _save_batch_results(self, accuracy, total, correct):
+        """Save final accuracy and logs to output directory."""
+        output_dir = self.cfg.get("output", "output")
+        os.makedirs(output_dir, exist_ok=True)
+        accuracy_path = os.path.join(output_dir, "accuracy.txt")
+        with open(accuracy_path, "w", encoding="utf-8") as f:
+            f.write("=== Pipeline Statistics ===\n\n")
+            f.write(f"Total Images Found: {self.stats['total_images']}\n")
+            f.write(f"Images Successfully Loaded: {self.stats['images_loaded']}\n")
+            f.write(f"Screen Detection Success: {self.stats['screen_detected']}\n")
+            f.write(f"Text Detection Success: {self.stats['text_detected']}\n")
+            f.write(f"Text Matched with Template: {self.stats['text_matched']}\n")
+            f.write(f"Text Recognition Success: {self.stats['text_recognized']}\n")
+            f.write(f"Prediction Results Correct: {self.stats['results_correct']}\n")
+            f.write(f"\n=== Final Accuracy ===\n\n")
+            f.write(f"Total Processed: {total}\n")
+            f.write(f"Correct: {correct}\n")
+            f.write(f"Accuracy: {accuracy:.4f}\n")
+        logs_path = os.path.join(output_dir, "batch_logs.txt")
+        with open(logs_path, "w", encoding="utf-8") as f:
+            for log_entry in self.batch_logs:
+                f.write(log_entry + "\n")
+        print(f"\nResults saved to {output_dir}")
 
     def parse_label_file(self, label_path: str) -> dict:
         """Parse directory-level Label.txt.
@@ -91,35 +151,51 @@ class Pipeline:
                     mapping[rel] = text
         return mapping
 
-    def process_image(self, img_path: str):
-        """Run the core pipeline on a single image and return first field text.
+    def process_image(self, img_path: str, gt: str = None):
+        """Run the core pipeline on a single image and return result dict.
 
-        Assumes template has already been resolved and parsed in cfg.
+        Args:
+            img_path: path to image file
+            gt: ground truth label for validation
+        Returns: {"recognized_text": str, "screen_detected": bool, "text_detected": bool, 
+                   "text_matched": bool, "text_recognized": bool}
+        or None on failure.
         """
+        result = {
+            "recognized_text": None,
+            "screen_detected": False,
+            "text_detected": False,
+            "text_matched": False,
+            "text_recognized": False,
+        }
+        self._current_gt = gt  # Store gt for use in recognize_text
         img_orig = cv2.imread(img_path)
         if img_orig is None:
             return None
         screens = self.detect_screen(img_orig)
         if not screens:
-            return None
+            return result
+        result["screen_detected"] = True
         best = self.select_best_screen(screens)
         deskewed, M, _ = extract_and_deskew_screen(img_orig, best['points'])
         self.debug.save_image('01b_deskew_screen', os.path.basename(img_path), deskewed)
         text_detections = self.detect_text(deskewed)
+        if not text_detections:
+            return result
+        result["text_detected"] = True
         matched, unmatched = self.match_rois(deskewed, text_detections)
+        if matched:
+            result["text_matched"] = True
         results = self.recognize_text(deskewed, matched)
         if results:
-            return results[0].get('recognized_text')
-        return None
+            result["recognized_text"] = results[0].get('recognized_text')
+            result["text_recognized"] = True
+        return result
 
     def _init_debug(self):
         input_img_name = Path(self.cfg.get("input", "")).stem
-        debug_dir = self.cfg.get("debug_dir", "debug")
-        if self.base_name:
-            # base_name may already include a path separator for two levels
-            base = os.path.join(debug_dir, self.base_name)
-        else:
-            base = debug_dir
+        output_dir = self.cfg.get("output", "output")
+        base = os.path.join(output_dir, "debug")
         self.debug = DebugFolder(os.path.join(base, input_img_name))
 
     def run(self):
@@ -143,6 +219,12 @@ class Pipeline:
             self.base_name = parts[-1]
         else:
             self.base_name = None
+
+        # Clear output directory if it exists
+        output_dir = self.cfg.get("output", "output")
+        if os.path.exists(output_dir):
+            shutil.rmtree(output_dir)
+            print(f"Cleared existing output directory: {output_dir}")
 
         # Determine template path
         template_path = self.cfg.get("template")
@@ -192,12 +274,15 @@ class Pipeline:
             label_file = os.path.join(input_path, "Label.txt")
             labels = self.parse_label_file(label_file)
             print(f"Loaded {len(labels)} label entries from {label_file}")
+            self.stats["total_images"] = len(labels)
             total = 0
             correct = 0
             count = 0
             for rel, gt in labels.items():
                 count += 1
-                print(f"[Batch] processing {count}/{len(labels)}: {rel}")
+                log_msg = f"[{count}/{len(labels)}] Processing: {rel}"
+                print(log_msg)
+                self.batch_logs.append(log_msg)
                 # try original path first
                 img_file = os.path.normpath(os.path.join(input_path, rel))
                 if not os.path.exists(img_file):
@@ -208,20 +293,57 @@ class Pipeline:
                         if os.path.exists(alt):
                             img_file = alt
                         else:
-                            print(f"Warning: image not found for label entry '{rel}'")
+                            warn_msg = f"Warning: image not found for label entry '{rel}'"
+                            print(warn_msg)
+                            self.batch_logs.append(warn_msg)
                             continue
                     else:
-                        print(f"Warning: image not found for label entry '{rel}'")
+                        warn_msg = f"Warning: image not found for label entry '{rel}'"
+                        print(warn_msg)
+                        self.batch_logs.append(warn_msg)
                         continue
+                self.stats["images_loaded"] += 1
                 total += 1
                 # reset debug folder per image to avoid collisions
                 self.cfg["input"] = img_file
                 self._init_debug()
-                pred = self.process_image(img_file)
-                if pred == gt:
-                    correct += 1
+                try:
+                    result = self.process_image(img_file, gt=gt)
+                    if result is None:
+                        error_log = f"  ✗ ERROR: Failed to process image"
+                        print(error_log)
+                        self.batch_logs.append(error_log)
+                        self._move_debug_to_error()
+                        continue
+                    # Update statistics based on pipeline success at each step
+                    if result["screen_detected"]:
+                        self.stats["screen_detected"] += 1
+                    if result["text_detected"]:
+                        self.stats["text_detected"] += 1
+                    if result["text_matched"]:
+                        self.stats["text_matched"] += 1
+                    if result["text_recognized"]:
+                        self.stats["text_recognized"] += 1
+                    pred = result["recognized_text"]
+                    if pred == gt:
+                        correct += 1
+                        self.stats["results_correct"] += 1
+                        result_log = f"  ✓ PASS: predicted '{pred}' matches expected '{gt}'"
+                        print(result_log)
+                        self.batch_logs.append(result_log)
+                    else:
+                        result_log = f"  ✗ FAIL: predicted '{pred}' != expected '{gt}'"
+                        print(result_log)
+                        self.batch_logs.append(result_log)
+                        self._move_debug_to_error()
+                except Exception as e:
+                    error_log = f"  ✗ ERROR: {str(e)}"
+                    print(error_log)
+                    self.batch_logs.append(error_log)
+                    self._move_debug_to_error()
             accuracy = correct / total if total else 0.0
-            print(f"Batch accuracy: {correct}/{total} = {accuracy:.4f}")
+            print(f"\nBatch accuracy: {correct}/{total} = {accuracy:.4f}")
+            self._save_batch_results(accuracy, total, correct)
             return {"accuracy": accuracy, "total": total, "correct": correct}
 
         img_orig = cv2.imread(input_path)
@@ -400,8 +522,21 @@ class Pipeline:
                     recognized += text
                     rec_details.append({"text":text, "confidence":float(conf)})
             vis = roi.copy()
-            cv2.putText(vis, f"Field_{fid}: {recognized}", (10,30),
-                       cv2.FONT_HERSHEY_SIMPLEX,1.5,(0,255,0),2)
+            # draw recognized text centered at top of ROI (green)
+            text = recognized if recognized is not None else ""
+            font = cv2.FONT_HERSHEY_SIMPLEX
+            scale = 1.5
+            thickness = 2
+            (w_text, h_text), _ = cv2.getTextSize(text, font, scale, thickness)
+            x_text = max(0, (vis.shape[1] - w_text) // 2)
+            y_text = h_text + 10  # small top margin
+            cv2.putText(vis, text, (x_text, y_text), font, scale, (0,255,0), thickness)
+            # draw ground truth label centered at bottom of ROI (red)
+            label = self._current_gt if self._current_gt else "N/A"
+            (w_label, h_label), _ = cv2.getTextSize(label, font, scale, thickness)
+            x_label = max(0, (vis.shape[1] - w_label) // 2)
+            y_label = vis.shape[0] - 10  # small bottom margin
+            cv2.putText(vis, label, (x_label, y_label), font, scale, (0,0,255), thickness)
             self.debug.save_image("04_text_recognition", f"field_{fid}_result.jpg", vis)
             results.append({
                 "field_id": fid,
