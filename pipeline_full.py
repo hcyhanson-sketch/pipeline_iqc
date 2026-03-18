@@ -46,6 +46,8 @@ def main():
     cfg = load_config(cfg_file)
     args_dict = {k: v for k, v in vars(args).items() if k != 'config'}
     merged = merge_args(cfg, args_dict)
+    if cfg_file and os.path.exists(cfg_file):
+        merged["_config_file_path"] = os.path.abspath(cfg_file)
 
     pipeline = Pipeline(merged)
     try:

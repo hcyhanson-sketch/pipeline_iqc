@@ -1,20 +1,35 @@
 {
   "input": [
-    "/home/hanchuanyi/workspace/IQC/pipeline_IQC/data/batch_test/000_高斯计磁铁测试仪/251230_相机已调试",
-    "/home/hanchuanyi/workspace/IQC/pipeline_IQC/data/batch_test/001_性能专项测试设备/251230_相机已调试",
-    "/home/hanchuanyi/workspace/IQC/pipeline_IQC/data/batch_test/002_万用表/260109_相机已调试",
-    "/home/hanchuanyi/workspace/IQC/pipeline_IQC/data/batch_test/005_膜厚测试仪/"
+    "/home/hanchuanyi/workspace/cyhan_link/debug/IQC_pipeline/data/data/batch_test/000_高斯计磁铁测试仪/251230_相机已调试",
+    "/home/hanchuanyi/workspace/cyhan_link/debug/IQC_pipeline/data/data/batch_test/001_性能专项测试设备/251230_相机已调试",
+    "/home/hanchuanyi/workspace/cyhan_link/debug/IQC_pipeline/data/data/batch_test/002_万用表/260109_相机已调试",
+    "/home/hanchuanyi/workspace/cyhan_link/debug/IQC_pipeline/data/data/batch_test/003_光照度测试仪/260109_相机已调试",
+    "/home/hanchuanyi/workspace/cyhan_link/debug/IQC_pipeline/data/data/batch_test/004_静电测试仪/260109_相机已调试",
+    "/home/hanchuanyi/workspace/cyhan_link/debug/IQC_pipeline/data/data/batch_test/005_膜厚测试仪/",
+    "/home/hanchuanyi/workspace/cyhan_link/debug/IQC_pipeline/data/data/batch_test/006_水分测量仪/260109_相机已调试",
+    "/home/hanchuanyi/workspace/cyhan_link/debug/IQC_pipeline/data/data/batch_test/006_水分测量仪/260109_相机已调试2",
+    "/home/hanchuanyi/workspace/cyhan_link/debug/IQC_pipeline/data/data/batch_test/007_涡流测厚仪/260109_相机已调试",
+    "/home/hanchuanyi/workspace/cyhan_link/debug/IQC_pipeline/data/data/batch_test/008_兆欧表/260109_相机已调试"
   ],
-  "output": [
-    "/home/hanchuanyi/workspace/IQC/pipeline_IQC/debug/000_高斯计磁铁测试仪/251230_相机已调试",
-    "/home/hanchuanyi/workspace/IQC/pipeline_IQC/debug/001_性能专项测试设备/251230_相机已调试",
-    "/home/hanchuanyi/workspace/IQC/pipeline_IQC/debug/002_万用表/260109_相机已调试",
-    "/home/hanchuanyi/workspace/IQC/pipeline_IQC/debug/005_膜厚测试仪/"
+  "output_path": "/home/hanchuanyi/workspace/cyhan_link/debug/IQC_pipeline/debug",
+  "output_name": [
+    "000_高斯计磁铁测试仪/251230_相机已调试",
+    "001_性能专项测试设备/251230_相机已调试",
+    "002_万用表/260109_相机已调试",
+    "003_光照度测试仪/260109_相机已调试",
+    "004_静电测试仪/260109_相机已调试",
+    "005_膜厚测试仪",
+    "006_水分测量仪/260109_相机已调试",
+    "006_水分测量仪/260109_相机已调试2",
+    "007_涡流测厚仪/260109_相机已调试",
+    "008_兆欧表/260109_相机已调试"
   ],
+  "debug": true,
   "template": "/home/hanchuanyi/workspace/IQC/pipeline_models/datasets/modual_image/万用表_3_ROI.png",
   "screen_detect_model": "/home/hanchuanyi/workspace/IQC/pipeline_IQC/models/screen_detect_model/weights/best.pt",
   "det_model": "PP-OCRv5_server_det",
-  "det_model_dir": "/home/hanchuanyi/workspace/IQC/pipeline_IQC/models/text_dec_model/iqc_text_detect",
+  "det_model_dir": "/home/hanchuanyi/workspace/IQC/PaddleOCR/inference/iqc_text_detect/PP-OCRv5_server_det_20260317_1+9/best_accuracy",
+
   "rec_model": "PP-OCRv5_mobile_rec",
   "rec_model_dir": "/home/hanchuanyi/workspace/IQC/pipeline_IQC/models/text_rec_model/mobile",
   "device": "gpu:0",

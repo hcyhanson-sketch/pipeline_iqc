@@ -49,6 +49,8 @@ class Pipeline:
         self.batch_logs = []
         # current ground truth for result visualization
         self._current_gt = None
+        # run-level timestamp folder (YYYYMMDD_HHMMSS)
+        self.run_timestamp = None
         # detailed statistics for each step
         self.stats = {
             "total_images": 0,
@@ -62,6 +64,29 @@ class Pipeline:
 
     def _log(self, msg: str):
         self.batch_logs.append(msg)
+
+    def _is_debug_enabled(self) -> bool:
+        return bool(self.cfg.get("debug", True))
+
+    class _NoOpDebugFolder:
+        """No-op debug folder used when debug is disabled."""
+
+        class _NoOpPath:
+            def exists(self):
+                return False
+
+            @property
+            def name(self):
+                return ""
+
+        def __init__(self):
+            self.base_path = self._NoOpPath()
+
+        def save_image(self, step_name, filename, image):
+            return None
+
+        def save_json(self, step_name, filename, data):
+            return None
 
     def _reset_run_stats(self):
         """Reset per-run logs and statistics."""
@@ -105,19 +130,68 @@ class Pipeline:
 
     def _move_debug_to_error(self):
         """Move current debug folder to error folder."""
+        if not self._is_debug_enabled():
+            return
         if self.debug is None or not self.debug.base_path.exists():
             return
         debug_path = self.debug.base_path
         output_dir = self.cfg.get("output", "output")
         img_name = debug_path.name
-        error_path = os.path.join(output_dir, "error", img_name)
+        output_with_ts = self._insert_timestamp_after_first_debug(output_dir)
+        error_path = os.path.join(output_with_ts, "error", img_name)
         os.makedirs(os.path.dirname(error_path), exist_ok=True)
         if debug_path.exists():
             shutil.move(str(debug_path), error_path)
 
+    def _insert_timestamp_after_first_debug(self, path_str: str) -> str:
+        """Insert run timestamp right after the first 'debug' path segment.
+
+        Example:
+        /a/b/debug/device/subset -> /a/b/debug/YYYYMMDD_HHMMSS/device/subset
+        """
+        if not self.run_timestamp:
+            return path_str
+        p = Path(path_str)
+        parts = list(p.parts)
+        # If timestamp is already present anywhere in path, do not insert again.
+        if self.run_timestamp in parts:
+            return path_str
+        try:
+            idx = parts.index("debug")
+        except ValueError:
+            return path_str
+        # avoid duplicate insertion when already inserted
+        if idx + 1 < len(parts) and parts[idx + 1] == self.run_timestamp:
+            return path_str
+        new_parts = parts[: idx + 1] + [self.run_timestamp] + parts[idx + 1 :]
+        return str(Path(*new_parts))
+
+    def _print_model_info(self):
+        """Print model names and load paths before processing."""
+        det_model_name = self.cfg.get("det_model", "")
+        det_model_dir = self.cfg.get("det_model_dir", "")
+        rec_model_name = self.cfg.get("rec_model", "")
+        rec_model_dir = self.cfg.get("rec_model_dir", "")
+        screen_model = self.cfg.get("screen_detect_model", "")
+        device = self.cfg.get("device", "")
+
+        lines = [
+            "Model configuration:",
+            f"  Device: {device}",
+            f"  Screen detect model: {screen_model}",
+            f"  Text detect model: {det_model_name}",
+            f"  Text detect model_dir: {det_model_dir if det_model_dir else '[default built-in model path]'}",
+            f"  Text rec model: {rec_model_name}",
+            f"  Text rec model_dir: {rec_model_dir}",
+        ]
+        for line in lines:
+            print(line)
+            self._log(line)
+
     def _save_batch_results(self, accuracy, total, correct):
         """Save final accuracy and logs to output directory."""
         output_dir = self.cfg.get("output", "output")
+        output_dir = self._insert_timestamp_after_first_debug(output_dir)
         os.makedirs(output_dir, exist_ok=True)
         accuracy_path = os.path.join(output_dir, "accuracy.txt")
         with open(accuracy_path, "w", encoding="utf-8") as f:
@@ -133,10 +207,92 @@ class Pipeline:
             f.write(f"Total Processed: {total}\n")
             f.write(f"Correct: {correct}\n")
             f.write(f"Accuracy: {accuracy:.4f}\n")
-        logs_path = os.path.join(output_dir, "batch_logs.txt")
-        with open(logs_path, "w", encoding="utf-8") as f:
-            for log_entry in self.batch_logs:
-                f.write(log_entry + "\n")
+        if self._is_debug_enabled():
+            logs_path = os.path.join(output_dir, "batch_logs.txt")
+            with open(logs_path, "w", encoding="utf-8") as f:
+                for log_entry in self.batch_logs:
+                    f.write(log_entry + "\n")
+
+    def _get_timestamp_root_from_output(self, output_dir: str) -> str:
+        """Get the timestamp root directory ( .../debug/<timestamp> ) from output path."""
+        output_with_ts = self._insert_timestamp_after_first_debug(output_dir)
+        p = Path(output_with_ts)
+        parts = list(p.parts)
+        if self.run_timestamp and self.run_timestamp in parts:
+            idx = parts.index(self.run_timestamp)
+            return str(Path(*parts[: idx + 1]))
+        return str(p.parent)
+
+    def _save_all_accuracy(self, all_results):
+        """Save run-level summary file under timestamp directory.
+
+        Only records device info and final accuracy for each batch pair.
+        """
+        if not all_results:
+            return
+        first_output = all_results[0].get("output", "")
+        timestamp_root = self._get_timestamp_root_from_output(first_output)
+        os.makedirs(timestamp_root, exist_ok=True)
+        all_accuracy_path = os.path.join(timestamp_root, "all_accuracy.txt")
+
+        lines = []
+        for item in all_results:
+            input_path = item.get("input", "")
+            result = item.get("result", {}) if isinstance(item.get("result"), dict) else {}
+
+            input_parts = Path(input_path).parts
+            if len(input_parts) >= 2:
+                device_info = f"{input_parts[-2]}/{input_parts[-1]}"
+            elif len(input_parts) == 1:
+                device_info = input_parts[-1]
+            else:
+                device_info = "unknown"
+
+            accuracy = result.get("accuracy")
+            total = result.get("total")
+            correct = result.get("correct")
+            if accuracy is not None and total is not None and correct is not None:
+                final_accuracy = f"{accuracy:.4f} ({correct}/{total})"
+            else:
+                final_accuracy = "N/A"
+
+            lines.append(f"设备信息: {device_info}")
+            lines.append(f"最终精度: {final_accuracy}")
+            lines.append("")
+
+        with open(all_accuracy_path, "w", encoding="utf-8") as f:
+            f.write("\n".join(lines).rstrip() + "\n")
+
+    def _copy_config_to_timestamp_root(self, all_results):
+        """Copy current config file to run timestamp directory."""
+        if not all_results:
+            return
+        config_path = self.cfg.get("_config_file_path")
+        if not config_path or not os.path.isfile(config_path):
+            return
+
+        first_output = all_results[0].get("output", "")
+        timestamp_root = self._get_timestamp_root_from_output(first_output)
+        os.makedirs(timestamp_root, exist_ok=True)
+
+        dst_path = os.path.join(timestamp_root, os.path.basename(config_path))
+        shutil.copy2(config_path, dst_path)
+
+    def _prune_empty_dirs_up_to_debug(self, path_str: str):
+        """Remove empty parent dirs up to (but excluding) the first 'debug' segment."""
+        p = Path(path_str)
+        # start from parent of removed path
+        cur = p.parent
+        while True:
+            if not cur.exists() or not cur.is_dir():
+                break
+            if cur.name == "debug":
+                break
+            try:
+                cur.rmdir()  # only removes empty dirs
+            except OSError:
+                break
+            cur = cur.parent
 
     def parse_label_file(self, label_path: str) -> dict:
         """Parse directory-level Label.txt.
@@ -209,10 +365,15 @@ class Pipeline:
         return result
 
     def _init_debug(self):
+        if not self._is_debug_enabled():
+            self.debug = self._NoOpDebugFolder()
+            return
         input_img_name = Path(self.cfg.get("input", "")).stem
         output_dir = self.cfg.get("output", "output")
-        base = os.path.join(output_dir, "debug")
-        self.debug = DebugFolder(os.path.join(base, input_img_name))
+        output_with_ts = self._insert_timestamp_after_first_debug(output_dir)
+        # Do not auto-create an extra "debug" directory level.
+        # Keep per-image subfolder to avoid file name collisions in batch mode.
+        self.debug = DebugFolder(os.path.join(output_with_ts, input_img_name))
 
     def _run_single(self, input_path: str, output_dir: str):
         """Run pipeline for one input/output pair."""
@@ -240,6 +401,11 @@ class Pipeline:
         if os.path.exists(output_dir):
             shutil.rmtree(output_dir)
             self._log(f"Cleared existing output directory: {output_dir}")
+            self._prune_empty_dirs_up_to_debug(output_dir)
+
+        # ensure run timestamp exists (normally initialized once in run())
+        if not self.run_timestamp:
+            self.run_timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 
         # Determine template path
         template_path = self.cfg.get("template")
@@ -277,6 +443,7 @@ class Pipeline:
         self.cfg["input"] = input_path
         self.cfg["output"] = output_dir
         self.cfg["template"] = template_path
+        self._print_model_info()
         self._init_debug()
 
         # parse template early and fail fast if parsing fails
@@ -397,9 +564,35 @@ class Pipeline:
 
     def run(self):
         inputs_cfg = self.cfg.get("input")
+        if inputs_cfg is None:
+            raise RuntimeError("'input' must be provided in configuration")
+
+        # one timestamp folder for the whole batch run
+        self.run_timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+
+        # Resolve output configuration.
+        # Priority:
+        # 1) legacy explicit `output`
+        # 2) composed path: output_path / <timestamp> / output_name
         outputs_cfg = self.cfg.get("output")
-        if inputs_cfg is None or outputs_cfg is None:
-            raise RuntimeError("Both 'input' and 'output' must be provided in configuration")
+        if outputs_cfg is None:
+            output_path = self.cfg.get("output_path")
+            output_name = self.cfg.get("output_name")
+            if output_path is None or output_name is None:
+                raise RuntimeError(
+                    "Output config missing. Provide either 'output' or both 'output_path' and 'output_name'."
+                )
+
+            if isinstance(output_name, list):
+                outputs_cfg = [
+                    os.path.join(output_path, self.run_timestamp, str(name))
+                    for name in output_name
+                ]
+            else:
+                outputs_cfg = os.path.join(output_path, self.run_timestamp, str(output_name))
+
+            # Keep resolved outputs in runtime config for downstream methods.
+            self.cfg["output"] = outputs_cfg
 
         inputs = inputs_cfg if isinstance(inputs_cfg, list) else [inputs_cfg]
         outputs = outputs_cfg if isinstance(outputs_cfg, list) else [outputs_cfg]
@@ -422,6 +615,9 @@ class Pipeline:
                 "output": output_dir,
                 "result": result,
             })
+
+        self._save_all_accuracy(all_results)
+        self._copy_config_to_timestamp_root(all_results)
 
         if len(all_results) == 1:
             return all_results[0]["result"]
