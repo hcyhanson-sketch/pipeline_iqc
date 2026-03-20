@@ -87,14 +87,14 @@ def extract_red_frame_from_template(template_path):
         print("Warning: No valid red frames found in template image")
         return None
 
-    # sort top-bottom then left-right by center
-    def get_center_y_x(frame):
+    # sort left-to-right then top-to-bottom by center (x first, then y)
+    def get_center_x_y(frame):
         x1, y1, x2, y2 = frame["roi"]
-        center_y = (y1 + y2) / 2
         center_x = (x1 + x2) / 2
-        return (center_y, center_x)
+        center_y = (y1 + y2) / 2
+        return (center_x, center_y)
 
-    red_frames.sort(key=get_center_y_x)
+    red_frames.sort(key=get_center_x_y)
     for i, frame in enumerate(red_frames):
         frame["id"] = i
     return red_frames, mask

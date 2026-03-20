@@ -1,0 +1,17 @@
+{
+  "_comment": "微服务专用配置。仅含模型路径和推理参数，不含 input/output（由 API 请求动态注入）。",
+
+  "screen_detect_model": "/home/hanchuanyi/workspace/IQC/pipeline_IQC/models/screen_detect_model/weights/best.pt",
+
+  "det_model": "PP-OCRv5_server_det",
+  "det_model_dir": "/home/hanchuanyi/workspace/IQC/PaddleOCR/inference/iqc_text_detect/PP-OCRv5_server_det_20260317_1+9/best_accuracy",
+
+  "rec_model": "PP-OCRv5_mobile_rec",
+  "rec_model_dir": "/home/hanchuanyi/workspace/IQC/pipeline_IQC/models/text_rec_model/mobile",
+
+  "device": "gpu:0",
+  "iou_threshold": 0.0,
+  "crop_margin": 5,
+
+  "templates_root": "/home/hanchuanyi/workspace/IQC/pipeline_IQC/templates"
+}
