@@ -3,3 +3,8 @@ output/*
 models/*
 debug/*
 debug*
+
+
+__pycache__/
+*.pyc
+*.pyo
