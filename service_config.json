@@ -1,17 +1,33 @@
 {
-  "_comment": "微服务专用配置。仅含模型路径和推理参数，不含 input/output（由 API 请求动态注入）。",
+  "_comment": "微服务多项目配置。通过请求中的 project 字段选择对应流水线配置。",
 
-  "screen_detect_model": "/home/hanchuanyi/workspace/IQC/pipeline_IQC/models/screen_detect_model/weights/best.pt",
+  "projects": {
 
-  "det_model": "PP-OCRv5_server_det",
-  "det_model_dir": "/home/hanchuanyi/workspace/IQC/PaddleOCR/inference/iqc_text_detect/PP-OCRv5_server_det_20260317_1+9/best_accuracy",
+    "iqc": {
+      "_comment": "IQC 来料质检流水线",
+      "screen_detect_model": "/home/hanchuanyi/workspace/IQC/pipeline_IQC/models/screen_detect_model/weights/best.pt",
+      "det_model": "PP-OCRv5_server_det",
+      "det_model_dir": "/home/hanchuanyi/workspace/IQC/PaddleOCR/inference/iqc_text_detect/PP-OCRv5_server_det_20260317_1+9/best_accuracy",
+      "rec_model": "PP-OCRv5_mobile_rec",
+      "rec_model_dir": "/home/hanchuanyi/workspace/IQC/pipeline_IQC/models/text_rec_model/mobile",
+      "device": "gpu:0",
+      "iou_threshold": 0.0,
+      "crop_margin": 5,
+      "templates_root": "/home/hanchuanyi/workspace/IQC/pipeline_IQC/templates"
+    },
 
-  "rec_model": "PP-OCRv5_mobile_rec",
-  "rec_model_dir": "/home/hanchuanyi/workspace/IQC/pipeline_IQC/models/text_rec_model/mobile",
+    "点检": {
+      "_comment": "设备点检流水线（待配置，当前复用 IQC 模型作为占位）",
+      "screen_detect_model": "/home/hanchuanyi/workspace/IQC/pipeline_IQC/models/screen_detect_model/weights/best.pt",
+      "det_model": "PP-OCRv5_server_det",
+      "det_model_dir": "/home/hanchuanyi/workspace/IQC/PaddleOCR/inference/iqc_text_detect/PP-OCRv5_server_det_20260317_1+9/best_accuracy",
+      "rec_model": "PP-OCRv5_mobile_rec",
+      "rec_model_dir": "/home/hanchuanyi/workspace/IQC/pipeline_IQC/models/text_rec_model/mobile",
+      "device": "gpu:0",
+      "iou_threshold": 0.0,
+      "crop_margin": 5,
+      "templates_root": "/home/hanchuanyi/workspace/IQC/pipeline_IQC/templates"
+    }
 
-  "device": "gpu:0",
-  "iou_threshold": 0.0,
-  "crop_margin": 5,
-
-  "templates_root": "/home/hanchuanyi/workspace/IQC/pipeline_IQC/templates"
+  }
 }

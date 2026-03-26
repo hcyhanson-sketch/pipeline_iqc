@@ -16,13 +16,14 @@ API:
   GET  /health              服务健康检查
   POST /v1/iqc/infer        上传图像 + 任务 JSON → 返回识别结果
 
-任务 JSON 字段（可扩展，额外字段原样保留）：
-  device_serial  str  必填  设备序列号，如 "ZN00001232"
-    task_serial    str  必填  任务序号，如 "1"（也兼容 "task_1"）
-  device_name    str  可选  设备名称（便于日志/显示）
+任务 JSON（新格式，数组形式，各字段顺序不限）：
+  [{"project": "iqc"}, {"tool": "ZN00001232"}, {"task": "task_1"}]
+  project  str  必填  项目名，如 "iqc" / "点检"（对应 config 中 projects 的 key）
+  tool     str  必填  设备序列号，如 "ZN00001232"
+  task     str  必填  任务序号，如 "1" 或 "task_1"
 
-模板库约定：
-    <templates_root>/devices/<device_serial>/task_<x>.png
+模板库约定（每个 project 独立配置 templates_root）：
+  <templates_root>/devices/<tool>/task_<x>.png
 """
 
 import os
@@ -56,11 +57,10 @@ except ImportError:
     )
 
 # ──────────────────────────────────────────────
-# 全局状态（进程级单例）
+# 全局状态（进程级单例，按 project 分组）
 # ──────────────────────────────────────────────
-_base_pipeline: Pipeline = None   # 持有预热后的模型对象
-_base_cfg: dict = {}               # 服务基础配置（模型路径、阈值等）
-_templates_root: str = None        # 模板库根目录
+_base_pipelines: dict = {}   # project → Pipeline（预热后的模型实例）
+_projects_cfg: dict = {}     # project → 该项目完整配置 dict
 
 app = FastAPI(
     title="IQC Pipeline Service",
@@ -74,13 +74,37 @@ app = FastAPI(
 # ──────────────────────────────────────────────
 
 def parse_task(task_json_str: str) -> dict:
-    """解析并校验任务 JSON，保留额外字段（可扩展）。"""
+    """解析并校验任务 JSON。
+
+    支持新数组格式：
+      [{"project": "iqc"}, {"tool": "ZN00001232"}, {"task": "task_1"}]
+    也兼容旧的平铺对象格式：
+      {"project": "iqc", "tool": "ZN00001232", "task": "1"}
+    """
     try:
-        task = json.loads(task_json_str)
+        raw = json.loads(task_json_str)
     except json.JSONDecodeError as e:
         raise HTTPException(status_code=400, detail=f"Invalid task JSON: {e}")
 
-    required_fields = ["device_serial", "task_serial"]
+    if isinstance(raw, list):
+        # 数组格式：每个元素是 dict，合并成一个 flat dict
+        task: dict = {}
+        for item in raw:
+            if not isinstance(item, dict):
+                raise HTTPException(
+                    status_code=400,
+                    detail="task array elements must be JSON objects",
+                )
+            task.update(item)
+    elif isinstance(raw, dict):
+        task = raw
+    else:
+        raise HTTPException(
+            status_code=400,
+            detail="task must be a JSON object or an array of JSON objects",
+        )
+
+    required_fields = ["project", "tool", "task"]
     missing = [f for f in required_fields if not task.get(f)]
     if missing:
         raise HTTPException(
@@ -91,50 +115,70 @@ def parse_task(task_json_str: str) -> dict:
 
 
 def resolve_template_path(task: dict) -> str:
-    """根据任务 JSON 定位模板图像路径。
+    """根据任务字段定位模板图像路径。
 
-    约定：<templates_root>/devices/<device_serial>/task_<x>.png
-    入参兼容两种形式：
-      - task_serial="1"      -> task_1.png
-      - task_serial="task_1" -> task_1.png
-    可在此函数中扩展更多路径解析策略（如按设备类型分组等）。
+    约定：<projects[project].templates_root>/devices/<tool>/task_<x>.png
+    task 字段兼容两种形式：
+      - "1"      -> task_1.png
+      - "task_1" -> task_1.png
     """
-    device_serial = task["device_serial"]
-    task_serial = str(task["task_serial"]).strip()
+    project = task["project"]
+    tool = task["tool"]
+    task_val = str(task["task"]).strip()
 
-    if re.fullmatch(r"task_\d+", task_serial):
-        task_name = task_serial
-    elif re.fullmatch(r"\d+", task_serial):
-        task_name = f"task_{task_serial}"
+    if project not in _projects_cfg:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"Unknown project: {project!r}. "
+                f"Available projects: {list(_projects_cfg.keys())}"
+            ),
+        )
+
+    templates_root = _projects_cfg[project].get("templates_root", "")
+    if not templates_root:
+        raise HTTPException(
+            status_code=500,
+            detail=f"templates_root not configured for project {project!r}",
+        )
+
+    if re.fullmatch(r"task_\d+", task_val):
+        task_name = task_val
+    elif re.fullmatch(r"\d+", task_val):
+        task_name = f"task_{task_val}"
     else:
         raise HTTPException(
             status_code=400,
             detail=(
-                "Invalid task_serial format. "
+                "Invalid task format. "
                 "Expected digits like '1' or prefixed form like 'task_1'."
             ),
         )
 
-    template_path = os.path.join(
-        _templates_root, "devices", device_serial, f"{task_name}.png"
-    )
+    template_path = os.path.join(templates_root, "devices", tool, f"{task_name}.png")
     if not os.path.exists(template_path):
         raise HTTPException(
             status_code=404,
             detail=(
-                f"Template not found for device_serial={device_serial!r}, "
-                f"task_serial={task_serial!r} (resolved as {task_name!r}). "
+                f"Template not found for project={project!r}, tool={tool!r}, "
+                f"task={task_val!r} (resolved as {task_name!r}). "
                 f"Expected path: {template_path}"
             ),
         )
     return template_path
 
 
-def _make_request_pipeline() -> Pipeline:
-    """创建请求级 Pipeline，复用已预热的模型对象，隔离请求状态。"""
+def _make_request_pipeline(project: str) -> Pipeline:
+    """创建请求级 Pipeline，复用对应 project 预热的模型对象，隔离请求状态。"""
+    if project not in _base_pipelines:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Project {project!r} not loaded. Available: {list(_base_pipelines.keys())}",
+        )
+
+    proj_cfg = _projects_cfg[project]
     req_cfg = {
-        # 只传模型/推理相关配置，不传 input/output（由请求级注入）
-        k: v for k, v in _base_cfg.items()
+        k: v for k, v in proj_cfg.items()
         if k in (
             "screen_detect_model", "det_model", "det_model_dir",
             "rec_model", "rec_model_dir", "device",
@@ -143,11 +187,12 @@ def _make_request_pipeline() -> Pipeline:
     }
     req_cfg["debug"] = False  # 服务模式不写中间文件
 
+    base = _base_pipelines[project]
     pipe = Pipeline(req_cfg)
     # 共享已加载的模型实例，避免重复加载
-    pipe.yolo = _base_pipeline.yolo
-    pipe.det_model = _base_pipeline.det_model
-    pipe.rec_model = _base_pipeline.rec_model
+    pipe.yolo = base.yolo
+    pipe.det_model = base.det_model
+    pipe.rec_model = base.rec_model
     pipe.run_timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     pipe._init_debug()  # debug=False → NoOpDebugFolder
     return pipe
@@ -168,9 +213,10 @@ async def infer(
     task: str = Form(
         ...,
         description=(
-            "任务 JSON 字符串，必填字段：device_serial, task_serial；"
-            "task_serial 支持 '1' 或 'task_1'；"
-            "可选字段：device_name 及其他自定义字段（原样保留在响应中）"
+            "任务 JSON，支持数组格式："
+            '[{"project":"iqc"},{"tool":"ZN00001232"},{"task":"task_1"}]；'
+            "必填字段：project, tool, task；"
+            "task 支持 '1' 或 'task_1'"
         ),
     ),
 ):
@@ -180,6 +226,7 @@ async def infer(
     """
     # ── 1. 解析任务 JSON ──
     task_data = parse_task(task)
+    project = task_data["project"]
 
     # ── 2. 定位模板 ──
     template_path = resolve_template_path(task_data)
@@ -194,9 +241,11 @@ async def infer(
             detail="Cannot decode uploaded image. Please upload a valid jpg/png file.",
         )
 
-    # ── 4. 创建请求级 Pipeline ──
+    # ── 4. 创建请求级 Pipeline（按 project 选对应模型）──
     try:
-        pipe = _make_request_pipeline()
+        pipe = _make_request_pipeline(project)
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Pipeline init failed: {e}")
 
@@ -268,27 +317,42 @@ async def infer(
 # ──────────────────────────────────────────────
 
 def _preload_models(cfg: dict):
-    """在服务启动时预热模型，避免首次请求延迟。"""
-    global _base_pipeline, _base_cfg, _templates_root
+    """在服务启动时按 project 分别预热模型，避免首次请求延迟。"""
+    global _base_pipelines, _projects_cfg
 
-    _base_cfg = cfg
+    projects = cfg.get("projects")
+    if not projects or not isinstance(projects, dict):
+        raise RuntimeError(
+            "Config must contain a 'projects' dict. "
+            "Example: {\"projects\": {\"iqc\": {...}, \"点检\": {...}}}"
+        )
 
-    # 模板库根目录（默认为脚本同级的 templates/ 目录）
-    _templates_root = cfg.get(
-        "templates_root",
-        str(Path(__file__).parent / "templates"),
-    )
-    print(f"[Service] Templates root : {_templates_root}")
-    if not os.path.isdir(_templates_root):
-        print(f"[Service] Warning: templates root not found: {_templates_root}")
+    print(f"[Service] Found {len(projects)} project(s): {list(projects.keys())}")
 
-    # 创建 Pipeline 并预热所有模型
-    print("[Service] Loading models (this may take a moment)...")
-    _base_pipeline = Pipeline(cfg)
-    _base_pipeline._get_yolo()
-    _base_pipeline._get_det_model()
-    _base_pipeline._get_rec_model()
-    print("[Service] Models ready.")
+    for project_name, proj_cfg in projects.items():
+        # 跳过注释字段
+        if project_name.startswith("_"):
+            continue
+
+        print(f"[Service] Loading project: {project_name!r} ...")
+
+        templates_root = proj_cfg.get("templates_root", "")
+        if not os.path.isdir(templates_root):
+            print(f"[Service] Warning: templates_root not found for {project_name!r}: {templates_root}")
+        else:
+            print(f"[Service]   templates_root : {templates_root}")
+
+        _projects_cfg[project_name] = proj_cfg
+
+        pipe = Pipeline(proj_cfg)
+        pipe._get_yolo()
+        pipe._get_det_model()
+        pipe._get_rec_model()
+        _base_pipelines[project_name] = pipe
+
+        print(f"[Service] Project {project_name!r} ready.")
+
+    print(f"[Service] All {len(_base_pipelines)} project(s) loaded.")
 
 
 def main():

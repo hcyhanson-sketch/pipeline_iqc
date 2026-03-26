@@ -41,8 +41,9 @@ except ImportError:
 
 DEFAULT_SERVICE_URL = "http://localhost:8001"
 DEFAULT_IMAGE = "data/test_images/Image_1.jpg"
-DEFAULT_DEVICE_SERIAL = "ZN00001232"
-DEFAULT_TASK_SERIAL = "1"
+DEFAULT_PROJECT = "iqc"
+DEFAULT_TOOL = "ZN00001232"
+DEFAULT_TASK = "1"
 DEFAULT_DEVICE_NAME = "测试设备"
 
 
@@ -70,33 +71,37 @@ def test_health(base_url: str):
 def test_infer(
     base_url: str,
     image_path: str,
-    device_serial: str,
-    task_serial: str,
+    project: str,
+    tool: str,
+    task: str,
     device_name: str = "",
-    extra_task_fields: dict = None,
+    extra_fields: dict = None,
 ):
     """测试 POST /v1/iqc/infer：正常推理请求。"""
     print("\n" + "=" * 60)
     print("[Test] POST /v1/iqc/infer  (正常请求)")
-    print(f"  Image         : {image_path}")
-    print(f"  device_serial : {device_serial}")
-    print(f"  task_serial   : {task_serial}")
+    print(f"  Image   : {image_path}")
+    print(f"  project : {project}")
+    print(f"  tool    : {tool}")
+    print(f"  task    : {task}")
 
     if not os.path.exists(image_path):
         print(f"  [SKIP] Image not found: {image_path}")
         return None
 
-    task = {
-        "device_serial": device_serial,
-        "task_serial": task_serial,
-        "device_name": device_name,
-    }
-    if extra_task_fields:
-        task.update(extra_task_fields)
+    # 新格式：数组形式
+    task_payload = [
+        {"project": project},
+        {"tool": tool},
+        {"task": task},
+        {"device_name": device_name},
+    ]
+    if extra_fields:
+        task_payload.append(extra_fields)
 
     with open(image_path, "rb") as f:
         files = {"image": (os.path.basename(image_path), f, "image/jpeg")}
-        data = {"task": json.dumps(task, ensure_ascii=False)}
+        data = {"task": json.dumps(task_payload, ensure_ascii=False)}
         try:
             resp = requests.post(
                 f"{base_url}/v1/iqc/infer",
@@ -130,13 +135,13 @@ def test_infer(
 def test_bad_task(base_url: str, image_path: str):
     """验证缺失必填字段时返回 400。"""
     print("\n" + "=" * 60)
-    print("[Test] POST /v1/iqc/infer  (缺少 task_serial → 期望 400)")
+    print("[Test] POST /v1/iqc/infer  (缺少 tool → 期望 400)")
 
     if not os.path.exists(image_path):
         print(f"  [SKIP] Image not found: {image_path}")
         return
 
-    bad_task = {"device_serial": "ZN00001232"}  # 故意缺少 task_serial
+    bad_task = [{"project": "iqc"}, {"task": "1"}]  # 故意缺少 tool
     with open(image_path, "rb") as f:
         files = {"image": (os.path.basename(image_path), f, "image/jpeg")}
         data = {"task": json.dumps(bad_task)}
@@ -162,11 +167,11 @@ def test_missing_template(base_url: str, image_path: str):
         print(f"  [SKIP] Image not found: {image_path}")
         return
 
-    task = {
-        "device_serial": "NONEXISTENT_DEVICE",
-        "task_serial": "99999",
-        "device_name": "不存在的设备",
-    }
+    task = [
+        {"project": "iqc"},
+        {"tool": "NONEXISTENT_DEVICE"},
+        {"task": "99999"},
+    ]
     with open(image_path, "rb") as f:
         files = {"image": (os.path.basename(image_path), f, "image/jpeg")}
         data = {"task": json.dumps(task, ensure_ascii=False)}
@@ -194,8 +199,9 @@ def parse_args():
     )
     parser.add_argument("--url", default=DEFAULT_SERVICE_URL, help="服务地址")
     parser.add_argument("--image", default=DEFAULT_IMAGE, help="测试图像路径")
-    parser.add_argument("--device-serial", default=DEFAULT_DEVICE_SERIAL, help="设备序列号")
-    parser.add_argument("--task-serial", default=DEFAULT_TASK_SERIAL, help="任务序号（如 1 或 task_1）")
+    parser.add_argument("--project", default=DEFAULT_PROJECT, help="项目名，如 iqc／点检")
+    parser.add_argument("--tool", default=DEFAULT_TOOL, help="设备序列号")
+    parser.add_argument("--task", default=DEFAULT_TASK, help="任务序号，如 1 或 task_1")
     parser.add_argument("--device-name", default=DEFAULT_DEVICE_NAME, help="设备名称")
     return parser.parse_args()
 
@@ -215,10 +221,11 @@ if __name__ == "__main__":
     test_infer(
         base_url=base_url,
         image_path=args.image,
-        device_serial=args.device_serial,
-        task_serial=args.task_serial,
+        project=args.project,
+        tool=args.tool,
+        task=args.task,
         device_name=args.device_name,
-        extra_task_fields={"operator": "test_script"},  # 示例：额外可扩展字段
+        extra_fields={"operator": "test_script"},
     )
 
     # # ── 测试 3: 缺失必填字段 ──
