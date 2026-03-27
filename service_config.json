@@ -1,33 +1,54 @@
 {
-  "_comment": "微服务多项目配置。通过请求中的 project 字段选择对应流水线配置。",
+  "_comment": "微服务配置（路由+编排+算子三层架构）。model_profiles 定义模型组，pipelines 定义 stage 链，routing 按 project/tool/task 匹配 profile。",
+
+  "model_profiles": {
+    "default": {
+      "_comment": "默认模型组（IQC + 点检 共用）",
+      "screen_detect_model": "/home/hanchuanyi/workspace/IQC/pipeline_IQC/models/screen_detect_model/weights/best.pt",
+      "det_model": "PP-OCRv5_server_det",
+      "det_model_dir": "/home/hanchuanyi/workspace/IQC/PaddleOCR/inference/iqc_text_detect/PP-OCRv5_server_det_20260317_1+9/best_accuracy",
+      "rec_model": "PP-OCRv5_mobile_rec",
+      "rec_model_dir": "/home/hanchuanyi/workspace/IQC/pipeline_IQC/models/text_rec_model/mobile",
+      "device": "gpu:0"
+    }
+  },
+
+  "pipelines": {
+    "standard": [
+      "detect_screen", "deskew", "detect_text",
+      "match_rois", "recognize_text", "postprocess"
+    ]
+  },
+
+  "routing": [
+    {
+      "_comment": "IQC 项目 — 默认模型 + 标准流程",
+      "match": {"project": "iqc"},
+      "model_profile": "default",
+      "pipeline": "standard",
+      "postprocess_handler": "default"
+    },
+    {
+      "_comment": "点检项目 — 默认模型 + 标准流程",
+      "match": {"project": "点检"},
+      "model_profile": "default",
+      "pipeline": "standard",
+      "postprocess_handler": "default"
+    }
+  ],
 
   "projects": {
-
     "iqc": {
-      "_comment": "IQC 来料质检流水线",
-      "screen_detect_model": "/home/hanchuanyi/workspace/IQC/pipeline_IQC/models/screen_detect_model/weights/best.pt",
-      "det_model": "PP-OCRv5_server_det",
-      "det_model_dir": "/home/hanchuanyi/workspace/IQC/PaddleOCR/inference/iqc_text_detect/PP-OCRv5_server_det_20260317_1+9/best_accuracy",
-      "rec_model": "PP-OCRv5_mobile_rec",
-      "rec_model_dir": "/home/hanchuanyi/workspace/IQC/pipeline_IQC/models/text_rec_model/mobile",
-      "device": "gpu:0",
+      "_comment": "IQC 来料质检 — 项目级参数（非模型）",
+      "templates_root": "/home/hanchuanyi/workspace/IQC/pipeline_IQC/templates",
       "iou_threshold": 0.0,
-      "crop_margin": 5,
-      "templates_root": "/home/hanchuanyi/workspace/IQC/pipeline_IQC/templates"
+      "crop_margin": 5
     },
-
     "点检": {
-      "_comment": "设备点检流水线（待配置，当前复用 IQC 模型作为占位）",
-      "screen_detect_model": "/home/hanchuanyi/workspace/IQC/pipeline_IQC/models/screen_detect_model/weights/best.pt",
-      "det_model": "PP-OCRv5_server_det",
-      "det_model_dir": "/home/hanchuanyi/workspace/IQC/PaddleOCR/inference/iqc_text_detect/PP-OCRv5_server_det_20260317_1+9/best_accuracy",
-      "rec_model": "PP-OCRv5_mobile_rec",
-      "rec_model_dir": "/home/hanchuanyi/workspace/IQC/pipeline_IQC/models/text_rec_model/mobile",
-      "device": "gpu:0",
+      "_comment": "设备点检 — 项目级参数（非模型）",
+      "templates_root": "/home/hanchuanyi/workspace/IQC/pipeline_IQC/templates",
       "iou_threshold": 0.0,
-      "crop_margin": 5,
-      "templates_root": "/home/hanchuanyi/workspace/IQC/pipeline_IQC/templates"
+      "crop_margin": 5
     }
-
   }
 }
