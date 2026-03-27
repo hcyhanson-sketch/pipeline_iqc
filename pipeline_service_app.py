@@ -280,6 +280,15 @@ async def infer(
         # Step 5: 文字识别
         results = pipe.recognize_text(deskewed, matched)
 
+        # Step 6: 后处理（实现在 Pipeline.postprocess()，service/batch test 共享）
+        pipe.cfg["postprocess"] = _projects_cfg[project].get("postprocess", {})
+        results, postprocess_meta = pipe.postprocess(
+            results, matched, unmatched, text_detections, screens, template_path
+        )
+        # 在 meta 中附加服务层上下文（project/task 已在顶层响应字段中）
+        postprocess_meta["project"] = project
+        postprocess_meta["task"] = task_data
+
     except HTTPException:
         raise
     except Exception as e:
@@ -296,6 +305,7 @@ async def infer(
             "recognized_text": r["recognized_text"],
             "confidence": round(float(r["confidence"]), 4),
             "iou_with_template": round(float(r["iou_with_template"]), 4),
+            "postprocess_input": r.get("postprocess_input", {}),
         }
         for r in results
     ]
@@ -308,6 +318,7 @@ async def infer(
             "screens_detected": len(screens),
             "matched_count": len(matched),
             "unmatched_count": len(unmatched),
+            "postprocess": postprocess_meta,
         }
     )
 

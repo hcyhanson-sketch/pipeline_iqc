@@ -360,6 +360,11 @@ class Pipeline:
             result["text_matched"] = True
         results = self.recognize_text(deskewed, matched)
         if results:
+            # 后处理（与 service 模式共享同一实现）
+            template_path = self.cfg.get("template", "")
+            results, _pp_meta = self.postprocess(
+                results, matched, unmatched, text_detections, screens, template_path
+            )
             result["recognized_text"] = results[0].get('recognized_text')
             result["text_recognized"] = True
         return result
@@ -550,6 +555,11 @@ class Pipeline:
         # step 4 recognition
         results = self.recognize_text(deskewed, matched)
 
+        # step 5 post-processing（与 service 模式共享同一实现）
+        results, pp_meta = self.postprocess(
+            results, matched, unmatched, text_detections, screens, template_path
+        )
+
         summary = {
             "input_image": self.cfg.get("input"),
             "template_image": self.cfg.get("template"),
@@ -558,6 +568,7 @@ class Pipeline:
             "unmatched_fields": len(unmatched),
             "unmatched_frames_info": unmatched,
             "all_recognition_results": results,
+            "postprocess": pp_meta,
         }
         self.debug.save_json("summary", "pipeline_results.json", summary)
         return summary
@@ -789,3 +800,67 @@ class Pipeline:
             })
             self._log(f"    ✓ Field {fid} recognized: {recognized} (conf {results[-1]['confidence']:.4f})")
         return results
+
+    def postprocess(
+        self,
+        recognition_results: list,
+        matched: list,
+        unmatched: list,
+        text_detections: list,
+        screens: list,
+        template_path: str,
+    ) -> tuple:
+        """识别结果后处理（预留正则规则扩展）。
+
+        service 模式和 batch test 模式共享同一实现。
+        后处理配置从 self.cfg.get("postprocess", {}) 读取。
+
+        当前版本默认不改动文本，仅做"输入聚合"，把同一 field_id 的多个匹配结果
+        一并带入后处理输入（为多 ROI / 多候选规则做准备）。
+
+        Returns:
+            (processed_results, meta_dict)
+        """
+        pp_cfg = self.cfg.get("postprocess", {}) if isinstance(self.cfg, dict) else {}
+        enabled = bool(pp_cfg.get("enabled", False))
+        regex_rules = pp_cfg.get("regex_rules", []) if isinstance(pp_cfg, dict) else []
+
+        # 按 field_id 聚合匹配结果（每个元素可能包含 bbox / iou / frame_id 等）
+        matched_by_field: dict = {}
+        for m in matched or []:
+            fid = m.get("frame_id")
+            if fid is None:
+                continue
+            matched_by_field.setdefault(fid, []).append(m)
+
+        # 占位：后续在这里实现正则替换/字段校验/标准化
+        # 当前行为：透传识别文本，并附带用于后处理的上下文信息
+        processed = []
+        for r in recognition_results or []:
+            fid = r.get("field_id")
+            linked_matches = matched_by_field.get(fid, [])
+            processed.append(
+                {
+                    **r,
+                    "postprocess_input": {
+                        "field_id": fid,
+                        "matched_count": len(linked_matches),
+                        "matched_items": linked_matches,  # 含 bbox 等信息
+                    },
+                }
+            )
+
+        meta = {
+            "enabled": enabled,
+            "regex_rules_count": len(regex_rules) if isinstance(regex_rules, list) else 0,
+            "applied_rules": 0,
+            "note": "postprocess placeholder; text unchanged",
+            "context_summary": {
+                "screens_count": len(screens or []),
+                "text_detections_count": len(text_detections or []),
+                "matched_count": len(matched or []),
+                "unmatched_count": len(unmatched or []),
+                "template_path": template_path,
+            },
+        }
+        return processed, meta
