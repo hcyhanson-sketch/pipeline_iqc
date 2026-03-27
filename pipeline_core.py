@@ -6,17 +6,16 @@ configuration dictionary controls paths, models, thresholds, etc.
 
 import os
 import cv2
-import numpy as np
 from pathlib import Path
 import json
 
 try:
-    from pipeline_IQC.services.context import PipelineContext
+    from pipeline_IQC.services.context import PipelineContext, NoOpDebugFolder
     from pipeline_IQC.services.resolver import resolve_profile_from_flat_cfg
     from pipeline_IQC.services.orchestrator import run_stages
     from pipeline_IQC.stages.base import PipelineEarlyStop
 except ImportError:
-    from services.context import PipelineContext
+    from services.context import PipelineContext, NoOpDebugFolder
     from services.resolver import resolve_profile_from_flat_cfg
     from services.orchestrator import run_stages
     from stages.base import PipelineEarlyStop
@@ -27,16 +26,9 @@ from tqdm import tqdm
 
 # imports may be used either as part of package or when script is run directly
 try:
-    from pipeline_IQC.pipeline_utils import (
-        DebugFolder,
-        extract_red_frame_from_template,
-    )
+    from pipeline_IQC.pipeline_utils import DebugFolder
 except ImportError:
-    # fallback to local module
-    from pipeline_utils import (
-        DebugFolder,
-        extract_red_frame_from_template,
-    )
+    from pipeline_utils import DebugFolder
 
 
 class Pipeline:
@@ -66,26 +58,6 @@ class Pipeline:
 
     def _is_debug_enabled(self) -> bool:
         return bool(self.cfg.get("debug", True))
-
-    class _NoOpDebugFolder:
-        """No-op debug folder used when debug is disabled."""
-
-        class _NoOpPath:
-            def exists(self):
-                return False
-
-            @property
-            def name(self):
-                return ""
-
-        def __init__(self):
-            self.base_path = self._NoOpPath()
-
-        def save_image(self, step_name, filename, image):
-            return None
-
-        def save_json(self, step_name, filename, data):
-            return None
 
     def _reset_run_stats(self):
         """Reset per-run logs and statistics."""
@@ -348,7 +320,7 @@ class Pipeline:
 
     def _init_debug(self):
         if not self._is_debug_enabled():
-            self.debug = self._NoOpDebugFolder()
+            self.debug = NoOpDebugFolder()
             return
         input_img_name = Path(self.cfg.get("input", "")).stem
         output_dir = self.cfg.get("output", "output")
@@ -427,13 +399,6 @@ class Pipeline:
         self.cfg["template"] = template_path
         self._print_model_info()
         self._init_debug()
-
-        # parse template early and fail fast if parsing fails
-        tpl_result = extract_red_frame_from_template(template_path)
-        if tpl_result is None:
-            raise RuntimeError(f"failed to parse template image: {template_path}")
-        # save parsed template info to cfg for later use
-        self.cfg["_template_parsed"] = tpl_result
 
         # if input path is directory, perform batch processing
         if os.path.isdir(input_path):
