@@ -4,10 +4,10 @@ from __future__ import annotations
 
 try:
     from pipeline_IQC.stages.base import register, PipelineEarlyStop
-    from pipeline_IQC.pipeline_utils import extract_and_deskew_screen
+    from pipeline_IQC.utils.pipeline_utils import extract_and_deskew_screen
 except ImportError:
     from stages.base import register, PipelineEarlyStop
-    from pipeline_utils import extract_and_deskew_screen
+    from utils.pipeline_utils import extract_and_deskew_screen
 
 
 @register("deskew")

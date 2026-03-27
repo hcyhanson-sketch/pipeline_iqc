@@ -15,8 +15,8 @@ _pkg_root = os.path.dirname(os.path.abspath(__file__))
 if _pkg_root not in sys.path:
     sys.path.insert(0, _pkg_root)
 
-from pipeline_config import load_config, merge_args
-from pipeline_core import Pipeline
+from utils.pipeline_config import load_config, merge_args
+from utils.pipeline_core import Pipeline
 
 
 def main():

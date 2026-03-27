@@ -31,7 +31,7 @@ from fastapi.responses import JSONResponse
 
 # 同时支持包导入和直接运行
 try:
-    from pipeline_IQC.pipeline_config import load_config
+    from pipeline_IQC.utils.pipeline_config import load_config
     from pipeline_IQC.services.context import PipelineContext, NoOpDebugFolder
     from pipeline_IQC.services.model_registry import ModelRegistry
     from pipeline_IQC.services.resolver import resolve_profile, get_all_resolved_profiles
@@ -40,7 +40,7 @@ try:
     from pipeline_IQC.schemas.request import parse_task, resolve_template_path
     from pipeline_IQC.schemas.response import build_success_response, build_no_screen_response
 except ImportError:
-    from pipeline_config import load_config
+    from utils.pipeline_config import load_config
     from services.context import PipelineContext, NoOpDebugFolder
     from services.model_registry import ModelRegistry
     from services.resolver import resolve_profile, get_all_resolved_profiles

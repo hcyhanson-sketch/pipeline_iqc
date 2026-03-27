@@ -7,13 +7,13 @@ import numpy as np
 
 try:
     from pipeline_IQC.stages.base import register
-    from pipeline_IQC.pipeline_utils import (
+    from pipeline_IQC.utils.pipeline_utils import (
         extract_red_frame_from_template,
         calculate_iou,
     )
 except ImportError:
     from stages.base import register
-    from pipeline_utils import extract_red_frame_from_template, calculate_iou
+    from utils.pipeline_utils import extract_red_frame_from_template, calculate_iou
 
 
 @register("match_rois")

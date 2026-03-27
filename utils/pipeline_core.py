@@ -15,6 +15,11 @@ try:
     from pipeline_IQC.services.orchestrator import run_stages
     from pipeline_IQC.stages.base import PipelineEarlyStop
 except ImportError:
+    import sys as _sys
+    from pathlib import Path as _Path
+    _parent = str(_Path(__file__).resolve().parent.parent)
+    if _parent not in _sys.path:
+        _sys.path.insert(0, _parent)
     from services.context import PipelineContext, NoOpDebugFolder
     from services.resolver import resolve_profile_from_flat_cfg
     from services.orchestrator import run_stages
@@ -26,9 +31,9 @@ from tqdm import tqdm
 
 # imports may be used either as part of package or when script is run directly
 try:
-    from pipeline_IQC.pipeline_utils import DebugFolder
+    from pipeline_IQC.utils.pipeline_utils import DebugFolder
 except ImportError:
-    from pipeline_utils import DebugFolder
+    from utils.pipeline_utils import DebugFolder
 
 
 class Pipeline:
