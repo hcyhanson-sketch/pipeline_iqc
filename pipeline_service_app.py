@@ -22,6 +22,10 @@ API:
 
 import argparse
 import os
+import signal
+import socket
+import subprocess
+import time
 
 import cv2
 import numpy as np
@@ -189,6 +193,35 @@ def _preload_all_models(cfg: dict):
           f"Pipelines: {pipeline_names}.")
 
 
+def _kill_port_occupant(port: int):
+    """若端口被占用则 SIGTERM 杀掉占用进程，等待 1 秒释放。"""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        sock.bind(("0.0.0.0", port))
+        sock.close()
+        return  # 端口空闲
+    except OSError:
+        sock.close()
+
+    result = subprocess.run(
+        ["lsof", "-ti", f":{port}"],
+        capture_output=True, text=True
+    )
+    for raw_pid in result.stdout.strip().splitlines():
+        try:
+            pid = int(raw_pid.strip())
+        except ValueError:
+            continue
+        if pid == os.getpid():
+            continue
+        print(f"[Service] Port {port} occupied by PID {pid}, sending SIGTERM ...")
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+    time.sleep(1)
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="IQC Pipeline 本地微服务",
@@ -202,6 +235,8 @@ def main():
     parser.add_argument("--host", default="0.0.0.0", help="监听地址")
     parser.add_argument("--port", type=int, default=8001, help="监听端口")
     args = parser.parse_args()
+
+    _kill_port_occupant(args.port)
 
     cfg = load_config(args.config)
     _preload_all_models(cfg)
