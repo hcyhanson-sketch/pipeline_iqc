@@ -194,7 +194,7 @@ def _preload_all_models(cfg: dict):
 
 
 def _kill_port_occupant(port: int):
-    """若端口被占用则 SIGTERM 杀掉占用进程，等待 1 秒释放。"""
+    """若端口被占用则清理旧进程（TERM → wait → KILL）。"""
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
         sock.bind(("0.0.0.0", port))
@@ -203,23 +203,67 @@ def _kill_port_occupant(port: int):
     except OSError:
         sock.close()
 
-    result = subprocess.run(
-        ["lsof", "-ti", f":{port}"],
-        capture_output=True, text=True
-    )
-    for raw_pid in result.stdout.strip().splitlines():
-        try:
-            pid = int(raw_pid.strip())
-        except ValueError:
-            continue
-        if pid == os.getpid():
-            continue
+    def _get_pids() -> list[int]:
+        result = subprocess.run(
+            ["lsof", "-ti", f":{port}"],
+            capture_output=True,
+            text=True,
+        )
+        pids: list[int] = []
+        for raw_pid in result.stdout.strip().splitlines():
+            try:
+                pid = int(raw_pid.strip())
+            except ValueError:
+                continue
+            if pid != os.getpid():
+                pids.append(pid)
+        return pids
+
+    # 先温和退出
+    pids = _get_pids()
+    for pid in pids:
         print(f"[Service] Port {port} occupied by PID {pid}, sending SIGTERM ...")
         try:
             os.kill(pid, signal.SIGTERM)
         except ProcessLookupError:
             pass
-    time.sleep(1)
+
+    # 等待端口释放
+    deadline = time.time() + 5.0
+    while time.time() < deadline:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            sock.bind(("0.0.0.0", port))
+            sock.close()
+            return
+        except OSError:
+            sock.close()
+            time.sleep(0.2)
+
+    # 仍未释放则强杀
+    pids = _get_pids()
+    for pid in pids:
+        print(f"[Service] Port {port} still occupied by PID {pid}, sending SIGKILL ...")
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+
+    # 最后再等一小段
+    time.sleep(0.5)
+
+    # 若依旧占用，明确报错
+    result = subprocess.run(
+        ["lsof", "-ti", f":{port}"],
+        capture_output=True,
+        text=True,
+    )
+    still = [x.strip() for x in result.stdout.strip().splitlines() if x.strip()]
+    if still:
+        raise RuntimeError(
+            f"Port {port} is still occupied by PID(s): {still}. "
+            f"Please clean them manually and retry."
+        )
 
 
 def main():
@@ -243,7 +287,11 @@ def main():
 
     print(f"[Service] Starting server at http://{args.host}:{args.port}")
     print(f"[Service] API docs: http://localhost:{args.port}/docs")
-    uvicorn.run(app, host=args.host, port=args.port, log_level="info")
+    try:
+        # 前台阻塞运行：仅在人工 Ctrl+C 或收到终止信号时退出
+        uvicorn.run(app, host=args.host, port=args.port, log_level="info")
+    except KeyboardInterrupt:
+        print("\n[Service] KeyboardInterrupt received. Service stopped by user.")
 
 
 if __name__ == "__main__":
