@@ -3,19 +3,23 @@
 
 特点：
 - 只依赖 Python 标准库，可放到单独环境中执行
-- 默认只测试 TCP 连通性 + GET /health
-- 可选测试 POST /v1/iqc/infer（需要提供图片和任务参数）
+- 默认测试 TCP 连通性 + GET /health + POST /v1/iqc/infer
+- 所有参数均有默认值，直接 python test_network_connectivity.py 即可运行
 
 示例：
-  python test_network_connectivity.py --url http://172.16.92.211:8001
+  # 直接运行（使用默认参数，连接局域网服务）
+  python test_network_connectivity.py
 
-  python test_network_connectivity.py \
-      --url http://172.16.92.211:8001 \
-      --infer \
-      --image /path/to/test.jpg \
-      --device-serial ZN00001232 \
-      --task-serial 1 \
-      --device-name "测试设备"
+  # 指定服务地址
+  python test_network_connectivity.py --url http://172.16.92.211:8002
+
+  # 只测试连通性，跳过推理
+  python test_network_connectivity.py --no-infer
+
+  # 指定图片和任务参数
+  python test_network_connectivity.py \\
+      --image data/test_images/Image_1.jpg \\
+      --project iqc --tool ZN00001232 --task 1
 """
 
 from __future__ import annotations
@@ -30,8 +34,12 @@ import uuid
 from typing import Dict, Tuple
 from urllib import error, parse, request
 
-DEFAULT_URL = "http://localhost:8001"
+DEFAULT_URL = "http://172.16.92.211:8001"
 DEFAULT_TIMEOUT = 10
+DEFAULT_IMAGE = "data/test_images/Image_1.jpg"
+DEFAULT_PROJECT = "iqc"
+DEFAULT_TOOL = "ZN00001232"
+DEFAULT_TASK = "1"
 
 
 def print_header(title: str) -> None:
@@ -129,28 +137,28 @@ def build_multipart_form(fields: Dict[str, str], file_field: str, file_path: str
 def infer_check(
     base_url: str,
     image_path: str,
-    device_serial: str,
-    task_serial: str,
-    device_name: str,
+    project: str,
+    tool: str,
+    task_id: str,
     timeout: int,
 ) -> bool:
     print_header("[Check] POST /v1/iqc/infer")
-    print(f"  Image         : {image_path}")
-    print(f"  device_serial : {device_serial}")
-    print(f"  task_serial   : {task_serial}")
+    print(f"  Image   : {image_path}")
+    print(f"  project : {project}")
+    print(f"  tool    : {tool}")
+    print(f"  task    : {task_id}")
 
     if not os.path.isfile(image_path):
         print(f"  Result : FAIL (image not found: {image_path})")
         return False
 
-    task = {
-        "device_serial": device_serial,
-        "task_serial": task_serial,
-        "device_name": device_name,
-        "operator": "standalone_network_tester",
-    }
+    # 新 API 格式：数组形式
+    task_json = json.dumps(
+        [{"project": project}, {"tool": tool}, {"task": task_id}],
+        ensure_ascii=False,
+    )
     body, content_type_header = build_multipart_form(
-        fields={"task": json.dumps(task, ensure_ascii=False)},
+        fields={"task": task_json},
         file_field="image",
         file_path=image_path,
     )
@@ -181,11 +189,11 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--url", default=DEFAULT_URL, help="服务地址，例如 http://172.16.92.211:8001")
     parser.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT, help="请求超时时间（秒）")
-    parser.add_argument("--infer", action="store_true", help="额外测试 /v1/iqc/infer")
-    parser.add_argument("--image", help="推理测试图像路径")
-    parser.add_argument("--device-serial", default="ZN00001232", help="设备序列号")
-    parser.add_argument("--task-serial", default="1", help="任务序号，例如 1 或 task_1")
-    parser.add_argument("--device-name", default="测试设备", help="设备名称")
+    parser.add_argument("--no-infer", action="store_true", help="跳过 /v1/iqc/infer 推理测试")
+    parser.add_argument("--image", default=DEFAULT_IMAGE, help="推理测试图像路径")
+    parser.add_argument("--project", default=DEFAULT_PROJECT, help="项目名称")
+    parser.add_argument("--tool", default=DEFAULT_TOOL, help="工具/设备型号")
+    parser.add_argument("--task", default=DEFAULT_TASK, help="任务序号，例如 1")
     return parser.parse_args()
 
 
@@ -206,23 +214,20 @@ def main() -> int:
     ok_health = health_check(base_url, args.timeout) if ok_tcp else False
 
     ok_infer = True
-    if args.infer:
-        if not args.image:
-            print("\n[FAIL] --infer requires --image")
-            return 2
+    if not args.no_infer:
         ok_infer = infer_check(
             base_url=base_url,
             image_path=args.image,
-            device_serial=args.device_serial,
-            task_serial=args.task_serial,
-            device_name=args.device_name,
+            project=args.project,
+            tool=args.tool,
+            task_id=args.task,
             timeout=max(args.timeout, 30),
         )
 
     print_header("[Summary]")
     print(f"  TCP      : {'PASS' if ok_tcp else 'FAIL'}")
     print(f"  /health  : {'PASS' if ok_health else 'FAIL'}")
-    if args.infer:
+    if not args.no_infer:
         print(f"  /infer   : {'PASS' if ok_infer else 'FAIL'}")
 
     return 0 if (ok_tcp and ok_health and ok_infer) else 1
