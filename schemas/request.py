@@ -11,6 +11,128 @@ import os
 import re
 
 
+def _norm(s: str) -> str:
+    return str(s or "").strip().casefold()
+
+
+def _split_tool(tool_text: str) -> tuple[str, str, str]:
+    """Split tool text as ``name#model#vendor`` (model/vendor optional)."""
+    raw = str(tool_text or "").strip()
+    if not raw:
+        return "", "", ""
+    parts = [p.strip() for p in raw.split("#")]
+    if len(parts) == 1:
+        return parts[0], "", ""
+    if len(parts) == 2:
+        return parts[0], parts[1], ""
+    # More than 3 segments: merge extras into vendor part.
+    return parts[0], parts[1], "#".join(parts[2:]).strip()
+
+
+def _resolve_project_dir(devices_root: str, project: str) -> str | None:
+    """Resolve project directory under ``<templates_root>/devices``.
+
+    Supports exact and case-insensitive matching (e.g. ``iqc`` -> ``IQC``).
+    Returns absolute path or ``None`` if not found.
+    """
+    project_raw = str(project or "").strip()
+    if not project_raw:
+        return None
+
+    direct = os.path.join(devices_root, project_raw)
+    if os.path.isdir(direct):
+        return direct
+
+    p_norm = _norm(project_raw)
+    try:
+        for name in os.listdir(devices_root):
+            full = os.path.join(devices_root, name)
+            if os.path.isdir(full) and _norm(name) == p_norm:
+                return full
+    except FileNotFoundError:
+        return None
+    return None
+
+
+def _pick_device_dir(candidates_root: str, req_tool: str) -> str:
+    """Pick a device directory by new rule.
+
+    Rule:
+    - Compare by device *name* first (before '#').
+    - Only when multiple same-name dirs exist, use model/vendor to disambiguate.
+    """
+    req_name, req_model, req_vendor = _split_tool(req_tool)
+    req_name_n = _norm(req_name)
+    req_model_n = _norm(req_model)
+    req_vendor_n = _norm(req_vendor)
+
+    if not req_name_n:
+        raise ValueError("Invalid tool value: empty device name")
+
+    try:
+        dir_names = [
+            d for d in os.listdir(candidates_root)
+            if os.path.isdir(os.path.join(candidates_root, d))
+        ]
+    except FileNotFoundError:
+        dir_names = []
+
+    # 1) Name match
+    same_name: list[str] = []
+    for d in dir_names:
+        d_name, _, _ = _split_tool(d)
+        if _norm(d_name) == req_name_n:
+            same_name.append(d)
+
+    if not same_name:
+        raise FileNotFoundError(
+            f"No device template directory matched name={req_name!r} under {candidates_root}"
+        )
+
+    # If unique by name, ignore model/vendor as requested.
+    if len(same_name) == 1:
+        return os.path.join(candidates_root, same_name[0])
+
+    # 2) Multiple same-name candidates: use model/vendor to disambiguate.
+    model_filtered = same_name
+    if req_model_n:
+        model_filtered = []
+        for d in same_name:
+            _, d_model, _ = _split_tool(d)
+            if _norm(d_model) == req_model_n:
+                model_filtered.append(d)
+        if not model_filtered:
+            raise FileNotFoundError(
+                f"Found multiple device dirs with name={req_name!r}, "
+                f"but none matched model={req_model!r}. Candidates: {same_name}"
+            )
+
+    if len(model_filtered) == 1:
+        return os.path.join(candidates_root, model_filtered[0])
+
+    vendor_filtered = model_filtered
+    if req_vendor_n:
+        vendor_filtered = []
+        for d in model_filtered:
+            _, _, d_vendor = _split_tool(d)
+            if _norm(d_vendor) == req_vendor_n:
+                vendor_filtered.append(d)
+        if not vendor_filtered:
+            raise FileNotFoundError(
+                f"Found multiple device dirs with name/model match, "
+                f"but none matched vendor={req_vendor!r}. Candidates: {model_filtered}"
+            )
+
+    if len(vendor_filtered) == 1:
+        return os.path.join(candidates_root, vendor_filtered[0])
+
+    raise FileNotFoundError(
+        "Ambiguous device template directory. "
+        f"tool={req_tool!r}, candidates={vendor_filtered}. "
+        "Please provide full form: 设备名称#型号#厂商"
+    )
+
+
 def parse_task(task_json_str: str) -> dict:
     """Parse and validate task JSON string.
 
@@ -53,7 +175,16 @@ def parse_task(task_json_str: str) -> dict:
 def resolve_template_path(task: dict, templates_root: str) -> str:
     """Resolve template file path from task fields.
 
-    Convention: ``<templates_root>/devices/<tool>/task_<x>.png``
+    New convention:
+    ``<templates_root>/devices/<project>/<device_dir>/task_<x>.png``
+
+    ``tool`` value supports ``设备名#型号#厂商`` (model/vendor optional).
+    If multiple device directories share the same device name, model/vendor
+    are used for disambiguation.
+
+    Backward compatibility:
+    if project-level directory is missing, fallback to old path
+    ``<templates_root>/devices/<tool>/task_<x>.png``.
 
     ``task`` field accepts ``'1'`` or ``'task_1'``.
 
@@ -64,7 +195,8 @@ def resolve_template_path(task: dict, templates_root: str) -> str:
             f"templates_root not configured for project {task.get('project')!r}"
         )
 
-    tool = task["tool"]
+    project = str(task.get("project", "")).strip()
+    tool = str(task["tool"]).strip()
     task_val = str(task["task"]).strip()
 
     if re.fullmatch(r"task_\d+", task_val):
@@ -77,11 +209,29 @@ def resolve_template_path(task: dict, templates_root: str) -> str:
             "Expected digits like '1' or prefixed form like 'task_1'."
         )
 
-    template_path = os.path.join(templates_root, "devices", tool, f"{task_name}.png")
-    if not os.path.exists(template_path):
+    devices_root = os.path.join(templates_root, "devices")
+
+    # Prefer new structure: devices/<project>/<device_dir>/task_x.png
+    project_dir = _resolve_project_dir(devices_root, project)
+    if project_dir:
+        picked_device_dir = _pick_device_dir(project_dir, tool)
+        template_path = os.path.join(picked_device_dir, f"{task_name}.png")
+        if os.path.exists(template_path):
+            return template_path
+
         raise FileNotFoundError(
-            f"Template not found for project={task.get('project')!r}, "
-            f"tool={tool!r}, task={task_val!r} (resolved as {task_name!r}). "
+            f"Template not found for project={project!r}, tool={tool!r}, "
+            f"task={task_val!r} (resolved as {task_name!r}). "
             f"Expected path: {template_path}"
         )
-    return template_path
+
+    # Fallback old structure: devices/<tool>/task_x.png
+    legacy_path = os.path.join(devices_root, tool, f"{task_name}.png")
+    if os.path.exists(legacy_path):
+        return legacy_path
+
+    raise FileNotFoundError(
+        f"Template not found for project={project!r}, tool={tool!r}, "
+        f"task={task_val!r} (resolved as {task_name!r}). "
+        f"Tried new layout under project dir and legacy path: {legacy_path}"
+    )
