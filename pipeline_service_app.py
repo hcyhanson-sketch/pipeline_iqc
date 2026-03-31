@@ -17,7 +17,10 @@ API:
   POST /v1/iqc/infer        上传图像 + 任务 JSON → 返回识别结果
 
 任务 JSON（数组格式）：
-  [{"project": "iqc"}, {"tool": "ZN00001232"}, {"task": "task_1"}]
+  [{"project": "iqc"}, {"tool": "万用表#287C#Fluke"}, {"task": "1"}]
+
+说明：
+  tool 支持“设备名称#型号#厂商”，后两项可缺省。
 """
 
 import argparse
@@ -83,7 +86,8 @@ async def infer(
         ...,
         description=(
             "任务 JSON，支持数组格式："
-            '[{"project":"iqc"},{"tool":"ZN00001232"},{"task":"task_1"}]；'
+            '[{"project":"iqc"},{"tool":"万用表#287C#Fluke"},{"task":"1"}]；'
+            "tool 支持 设备名称#型号#厂商（后两项可缺省）；"
             "必填字段：project, tool, task"
         ),
     ),

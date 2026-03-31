@@ -3,7 +3,7 @@ output/*
 models/*
 debug/*
 debug*
-
+templates
 
 __pycache__/
 *.pyc

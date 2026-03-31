@@ -7,11 +7,11 @@
   # 运行测试（使用默认参数）
   python test_api.py
 
-  # 指定图像和设备/任务信息
+  # 指定图像和项目/设备/任务信息
   python test_api.py --image /path/to/image.jpg \\
-                     --device-serial ZN00001232 \\
-                     --task-serial 1 \
-                     --device-name "高斯计"
+                     --project iqc \\
+                     --tool "万用表#287C#Fluke" \\
+                     --task 1
 
   # 指定服务地址（默认 localhost:8001）
   python test_api.py --url http://192.168.1.100:8001 --image /path/to/image.jpg
@@ -40,9 +40,9 @@ except ImportError:
 # ──────────────────────────────────────────────
 
 DEFAULT_SERVICE_URL = "http://localhost:8001"
-DEFAULT_IMAGE = "data/test_images/Image_1.jpg"
+DEFAULT_IMAGE = "data/test_images/Image_4.jpg"
 DEFAULT_PROJECT = "iqc"
-DEFAULT_TOOL = "ZN00001232"
+DEFAULT_TOOL = "万用表#"
 DEFAULT_TASK = "1"
 DEFAULT_DEVICE_NAME = "测试设备"
 
@@ -200,7 +200,7 @@ def parse_args():
     parser.add_argument("--url", default=DEFAULT_SERVICE_URL, help="服务地址")
     parser.add_argument("--image", default=DEFAULT_IMAGE, help="测试图像路径")
     parser.add_argument("--project", default=DEFAULT_PROJECT, help="项目名，如 iqc／点检")
-    parser.add_argument("--tool", default=DEFAULT_TOOL, help="设备序列号")
+    parser.add_argument("--tool", default=DEFAULT_TOOL, help="设备标识：设备名称#型号#厂商（后两项可缺省）")
     parser.add_argument("--task", default=DEFAULT_TASK, help="任务序号，如 1 或 task_1")
     parser.add_argument("--device-name", default=DEFAULT_DEVICE_NAME, help="设备名称")
     return parser.parse_args()

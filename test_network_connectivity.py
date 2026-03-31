@@ -16,10 +16,10 @@
   # 只测试连通性，跳过推理
   python test_network_connectivity.py --no-infer
 
-  # 指定图片和任务参数
+  # 指定图片和任务参数（工具格式：设备名#型号#厂商，其中型号和厂商可选）
   python test_network_connectivity.py \\
       --image data/test_images/Image_1.jpg \\
-      --project iqc --tool ZN00001232 --task 1
+      --project iqc --tool "万用表#287C#Fluke" --task 1
 """
 
 from __future__ import annotations
@@ -36,9 +36,9 @@ from urllib import error, parse, request
 
 DEFAULT_URL = "http://172.16.92.211:8001"
 DEFAULT_TIMEOUT = 10
-DEFAULT_IMAGE = "data/test_images/Image_1.jpg"
+DEFAULT_IMAGE = "data/test_images/Image_4.jpg"
 DEFAULT_PROJECT = "iqc"
-DEFAULT_TOOL = "ZN00001232"
+DEFAULT_TOOL = "万用表#287C#Fluke"
 DEFAULT_TASK = "1"
 
 
@@ -175,9 +175,35 @@ def infer_check(
         print(f"  Result : FAIL ({type(exc).__name__}: {exc})")
         return False
 
-    print(f"  Status : {status}")
-    print(f"  Body   : {text}")
     ok = 200 <= status < 300
+    if ok:
+        try:
+            resp_json = json.loads(text)
+            success = resp_json.get("success", False)
+            fields = resp_json.get("fields", [])
+            context = resp_json.get("postprocess", {}).get("context_summary", {})
+            
+            print(f"  Status  : {status}")
+            print(f"  Success : {success}")
+            print(f"  Fields  : {len(fields)} recognized")
+            
+            # 输出识别的内容
+            if fields:
+                for idx, field in enumerate(fields):
+                    text_val = field.get("recognized_text", "")
+                    conf = field.get("confidence", 0)
+                    print(f"    [{idx}] Text: '{text_val}' (Confidence: {conf:.2%})")
+            
+            print(f"  Matched : {context.get('matched_count', 0)}/{context.get('screens_count', 0)} screens")
+            if context.get('template_path'):
+                print(f"  Template: {context.get('template_path')}")
+        except json.JSONDecodeError:
+            print(f"  Status : {status}")
+            print(f"  Body   : {text[:200]}...")
+    else:
+        print(f"  Status : {status}")
+        print(f"  Error  : {text[:300]}...")
+    
     print(f"  Result : {'PASS' if ok else 'FAIL'}")
     return ok
 
