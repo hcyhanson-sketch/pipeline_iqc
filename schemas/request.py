@@ -54,12 +54,49 @@ def _resolve_project_dir(devices_root: str, project: str) -> str | None:
     return None
 
 
+def _find_similar_tools(candidates: list[str], req_tool: str, limit: int = 3) -> list[str]:
+    """Find up to `limit` tools with similar prefix to req_tool.
+
+    Returns list of similar tool names, sorted by relevance.
+    """
+    req_name, req_model, _ = _split_tool(req_tool)
+    req_name_n = _norm(req_name)
+
+    # Group candidates by normalized name prefix
+    prefixes = {}
+    for cand in candidates:
+        c_name, _, _ = _split_tool(cand)
+        c_name_n = _norm(c_name)
+        # Count common prefix chars
+        common = 0
+        for i, (rc, cc) in enumerate(zip(req_name_n, c_name_n)):
+            if rc == cc:
+                common += 1
+            else:
+                break
+        if common > 0:
+            prefixes.setdefault(common, []).append(cand)
+
+    if not prefixes:
+        return candidates[:limit]
+
+    # Return top matches by common prefix length
+    result = []
+    for length in sorted(prefixes.keys(), reverse=True):
+        result.extend(sorted(prefixes[length]))
+        if len(result) >= limit:
+            break
+    return result[:limit]
+
+
 def _pick_device_dir(candidates_root: str, req_tool: str) -> str:
     """Pick a device directory by new rule.
 
     Rule:
     - Compare by device *name* first (before '#').
     - Only when multiple same-name dirs exist, use model/vendor to disambiguate.
+
+    On mismatch, include similar tools in error message for quick correction.
     """
     req_name, req_model, req_vendor = _split_tool(req_tool)
     req_name_n = _norm(req_name)
@@ -85,8 +122,13 @@ def _pick_device_dir(candidates_root: str, req_tool: str) -> str:
             same_name.append(d)
 
     if not same_name:
+        # Suggest similar tools
+        similar = _find_similar_tools(dir_names, req_tool, limit=3)
+        hint = ""
+        if similar:
+            hint = f"\n  Did you mean one of: {similar}"
         raise FileNotFoundError(
-            f"No device template directory matched name={req_name!r} under {candidates_root}"
+            f"No device template directory matched name={req_name!r} under {candidates_root}{hint}"
         )
 
     # If unique by name, ignore model/vendor as requested.
