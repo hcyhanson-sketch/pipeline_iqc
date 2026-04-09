@@ -9,7 +9,7 @@
       "det_model_dir": "/home/hanchuanyi/workspace/IQC/PaddleOCR/inference/iqc_text_detect/PP-OCRv5_server_det_20260317_1+9/best_accuracy",
       "rec_model": "PP-OCRv5_mobile_rec",
       "rec_model_dir": "/home/hanchuanyi/workspace/IQC/pipeline_IQC/models/text_rec_model/mobile",
-      "device": "gpu:0"
+      "device": "gpu:1"
     }
   },
 

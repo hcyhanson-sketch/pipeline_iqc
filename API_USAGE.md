@@ -100,8 +100,8 @@ curl -X POST "http://127.0.0.1:8001/v1/iqc/infer" \
 import requests
 import json
 
-url = "http://127.0.0.1:8001/v1/iqc/infer"
-files = {"image": open("image.jpg", "rb")}
+url = "http://172.16.92.211:8001/v1/iqc/infer"
+files = {"image": open("万用表_2.jpg", "rb")}
 data = {
     "task": json.dumps({
         "project": "iqc",

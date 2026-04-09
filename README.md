@@ -43,12 +43,14 @@ pip install -r requirements.txt
   },
   "routing": [
     {
-      "condition": {"project": "iqc"},
-      "profile": "default"
+      "match": {"project": "iqc"},
+      "model_profile": "default",
+      "pipeline": "standard",
+      "postprocess_handler": "default"
     }
   ],
   "pipelines": {
-    "default": ["detect_screen", "deskew", "detect_text", "match_rois", "recognize_text", "postprocess"]
+    "standard": ["detect_screen", "deskew", "detect_text", "match_rois", "recognize_text", "postprocess"]
   },
   "projects": {
     "iqc": {
@@ -56,6 +58,30 @@ pip install -r requirements.txt
     }
   }
 }
+```
+
+### 3.1 批测试配置（JSONC 注释开关）
+
+批测试配置文件推荐使用 `config_example.jsonc`，支持：
+
+- `//` 行注释
+- `/* ... */` 块注释
+- 尾逗号
+
+可直接通过注释实现“开关式”选择数据集。
+
+GPU 可在配置中指定：
+
+```jsonc
+{
+  "device": "gpu:0"
+}
+```
+
+也可命令行覆盖：
+
+```bash
+python pipeline_full.py -c config_example.jsonc --device gpu:1
 ```
 
 ### 4. 启动服务
@@ -143,14 +169,14 @@ curl -X POST "http://127.0.0.1:8001/v1/iqc/infer" \
 
 ```bash
 # 运行默认测试
-python test_api.py
+python tools/test_api.py
 
 # 指定参数
-python test_api.py --url http://127.0.0.1:8001 \
-                   --project iqc \
-                   --tool "万用表#287C#Fluke" \
-                   --task 1 \
-                   --image data/test_images/Image_4.jpg
+python tools/test_api.py --url http://127.0.0.1:8001 \
+                         --project iqc \
+                         --tool "万用表#287C#Fluke" \
+                         --task 1 \
+                         --image data/test_images/Image_4.jpg
 ```
 
 ### test_network_connectivity.py（纯标准库）
@@ -159,13 +185,13 @@ python test_api.py --url http://127.0.0.1:8001 \
 
 ```bash
 # 运行默认测试
-python test_network_connectivity.py
+python tools/test_network_connectivity.py
 
 # 指定参数
-python test_network_connectivity.py --url http://172.16.92.211:8001 \
-                                     --project iqc \
-                                     --tool "万用表#287C#Fluke" \
-                                     --task 1
+python tools/test_network_connectivity.py --url http://172.16.92.211:8001 \
+                                          --project iqc \
+                                          --tool "万用表#287C#Fluke" \
+                                          --task 1
 ```
 
 ---
@@ -202,11 +228,11 @@ templates/
 
 ```bash
 # 使用配置文件和默认项目/工具/任务
-python pipeline_full.py --config service_config.json \
+python pipeline_full.py --config config_example.jsonc \
                         --input data/test_images/Image_1.jpg
 
 # 直接指定模板路径（旧模式）
-python pipeline_full.py --config service_config.json \
+python pipeline_full.py --config config_example.jsonc \
                         --input data/test_images/Image_1.jpg \
                         --template templates/devices/IQC/万用表#287C#Fluke/task_1.png
 ```
@@ -218,11 +244,16 @@ python pipeline_full.py --config service_config.json \
 ```
 pipeline_IQC/
 ├── README.md                         # 本文件
+├── config_example.jsonc              # 批测试配置（支持注释）
 ├── service_config.json               # 服务配置（必需）
 ├── pipeline_service_app.py           # 微服务入口
 ├── pipeline_full.py                  # 批处理脚本
-├── test_api.py                       # API 测试脚本
-├── test_network_connectivity.py      # 网络通路测试
+├── tools/
+│   ├── test_api.py                   # API 测试脚本
+│   ├── test_network_connectivity.py  # 网络通路测试
+│   ├── test_orientation.py           # 方向相关测试
+│   ├── test_rec.py                   # 识别测试
+│   └── test_text_detect.py           # 文本检测测试
 ├── utils/
 │   ├── pipeline_config.py            # 配置加载
 │   ├── pipeline_core.py              # 核心处理逻辑
@@ -280,6 +311,154 @@ pipeline_IQC/
 
 ---
 
+## 路由与流程编排（详细示例）
+
+本项目将“用哪个模型”和“跑哪些阶段”拆开配置：
+
+- `routing`：根据 `task` 选择 `model_profile` + `pipeline`
+- `pipelines`：定义阶段顺序（stage list）
+- `model_profiles`：定义模型与运行参数
+
+### 1) 路由规则如何匹配
+
+匹配逻辑（`services/resolver.py`）：
+
+1. 从上到下扫描 `routing`
+2. 使用规则中的 `match` 做精确匹配
+3. `match` 里没写的字段视为通配
+4. **第一条命中即停止**（first match wins）
+
+示例：
+
+```json
+{
+  "routing": [
+    {
+      "match": {"project": "iqc", "tool": "万用表#287C#Fluke", "task": "1"},
+      "model_profile": "hiq_acc",
+      "pipeline": "standard",
+      "postprocess_handler": "meter_v1"
+    },
+    {
+      "match": {"project": "iqc", "tool": "万用表#287C#Fluke"},
+      "model_profile": "hiq_fast",
+      "pipeline": "fast",
+      "postprocess_handler": "meter_v1"
+    },
+    {
+      "match": {"project": "iqc"},
+      "model_profile": "default",
+      "pipeline": "standard",
+      "postprocess_handler": "default"
+    }
+  ]
+}
+```
+
+当请求为：
+
+```json
+{"project":"iqc","tool":"万用表#287C#Fluke","task":"1"}
+```
+
+会命中第一条规则（不会继续匹配后面的规则）。
+
+### 2) 流程编排如何执行
+
+`services/orchestrator.py` 按 `pipeline` 对应的 stage 列表顺序执行。
+
+示例：
+
+```json
+{
+  "pipelines": {
+    "standard": [
+      "detect_screen",
+      "deskew",
+      "detect_text",
+      "match_rois",
+      "recognize_text",
+      "postprocess"
+    ],
+    "fast": [
+      "detect_screen",
+      "detect_text",
+      "match_rois",
+      "recognize_text"
+    ]
+  }
+}
+```
+
+- `standard`：精度优先（含纠偏和后处理）
+- `fast`：速度优先（跳过部分阶段）
+
+### 3) model_profile 与 project 参数如何合并
+
+最终执行配置来源（由 `resolve_profile()` 合并）：
+
+1. `model_profiles[model_profile]`
+2. `projects[project]` 中的非模型字段（如 `templates_root`）
+3. `routing[i].params`（最高优先级覆盖）
+4. `pipeline` 解析为 `_stages`
+
+示例：
+
+```json
+{
+  "model_profiles": {
+    "default": {
+      "det_model": "PP-OCRv5_server_det",
+      "rec_model": "PP-OCRv5_mobile_rec",
+      "device": "gpu:0"
+    },
+    "hiq_fast": {
+      "_base": "default",
+      "device": "gpu:1"
+    }
+  },
+  "projects": {
+    "iqc": {
+      "templates_root": "/data/templates"
+    }
+  },
+  "routing": [
+    {
+      "match": {"project": "iqc", "tool": "万用表#287C#Fluke"},
+      "model_profile": "hiq_fast",
+      "pipeline": "fast",
+      "params": {"iou_threshold": 0.1}
+    }
+  ]
+}
+```
+
+### 4) 推荐配置顺序（避免误命中）
+
+- 先写“最具体”规则（project+tool+task）
+- 再写“中等粒度”规则（project+tool）
+- 最后写“兜底”规则（project）
+
+示例顺序：
+
+1. `{"match":{"project":"iqc","tool":"A","task":"1"}}`
+2. `{"match":{"project":"iqc","tool":"A"}}`
+3. `{"match":{"project":"iqc"}}`
+
+### 5) 常见错误与排查
+
+- 报错 `No routing rule matched...`
+  - 检查 `routing[*].match` 是否与请求字段完全一致
+  - 注意 `task` 值是字符串（如 `"1"`）
+
+- 报错 `Pipeline 'xxx' not found`
+  - 检查 `routing[*].pipeline` 是否存在于 `pipelines`
+
+- 跑了错误的规则
+  - 多数是规则顺序问题：把更具体的规则提前
+
+---
+
 ## 常见问题
 
 ### Q: 如何新增一个设备？
@@ -289,6 +468,17 @@ A: 在 `templates/devices/<项目>/<设备名#型号#厂商>/` 目录下放入 `
 ### Q: 如何修改识别精度？
 
 A: 调整 `service_config.json` 中的模型参数，或修改 `stages/` 中对应算子的阈值。
+
+### Q: 批测试可以在配置里指定 GPU 吗？
+
+A: 可以。在 `config_example.jsonc` 中设置：
+```jsonc
+"device": "gpu:0"
+```
+也可以通过命令行临时覆盖：
+```bash
+python pipeline_full.py -c config_example.jsonc --device gpu:1
+```
 
 ### Q: 服务启动提示"端口被占用"？
 

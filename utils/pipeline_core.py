@@ -13,6 +13,7 @@ try:
     from pipeline_IQC.services.context import PipelineContext, NoOpDebugFolder
     from pipeline_IQC.services.resolver import resolve_profile_from_flat_cfg
     from pipeline_IQC.services.orchestrator import run_stages
+    from pipeline_IQC.services.model_registry import ModelRegistry
     from pipeline_IQC.stages.base import PipelineEarlyStop
 except ImportError:
     import sys as _sys
@@ -23,6 +24,7 @@ except ImportError:
     from services.context import PipelineContext, NoOpDebugFolder
     from services.resolver import resolve_profile_from_flat_cfg
     from services.orchestrator import run_stages
+    from services.model_registry import ModelRegistry
     from stages.base import PipelineEarlyStop
 import shutil
 from datetime import datetime
@@ -136,6 +138,15 @@ class Pipeline:
         for line in lines:
             print(line)
             self._log(line)
+
+    def _preload_models(self):
+        """Eagerly load models before entering tqdm loops.
+
+        This keeps initialization logs ordered and avoids loading messages
+        being mixed into progress bar lines on the first image.
+        """
+        profile = resolve_profile_from_flat_cfg(self.cfg)
+        ModelRegistry.preload_profile(profile)
 
     def _save_batch_results(self, accuracy, total, correct):
         """Save final accuracy and logs to output directory."""
@@ -403,6 +414,7 @@ class Pipeline:
         self.cfg["output"] = output_dir
         self.cfg["template"] = template_path
         self._print_model_info()
+        self._preload_models()
         self._init_debug()
 
         # if input path is directory, perform batch processing
