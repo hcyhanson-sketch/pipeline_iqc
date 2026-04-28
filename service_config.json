@@ -23,7 +23,7 @@
   "routing": [
     {
       "_comment": "IQC 项目 — 默认模型 + 标准流程",
-      "match": {"project": "iqc"},
+      "match": {"project": "IQC手持设备读数识别"},
       "model_profile": "default",
       "pipeline": "standard",
       "postprocess_handler": "default"
@@ -38,7 +38,7 @@
   ],
 
   "projects": {
-    "iqc": {
+    "IQC手持设备读数识别": {
       "_comment": "IQC 来料质检 — 项目级参数（非模型）",
       "templates_root": "/home/hanchuanyi/workspace/IQC/pipeline_IQC/templates",
       "iou_threshold": 0.0,

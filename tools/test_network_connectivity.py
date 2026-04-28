@@ -30,14 +30,16 @@ import mimetypes
 import os
 import socket
 import sys
+import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Dict, Tuple
 from urllib import error, parse, request
 
 DEFAULT_URL = "http://172.16.92.211:8001"
 DEFAULT_TIMEOUT = 10
 DEFAULT_IMAGE = "data/test_images/Image_4.jpg"
-DEFAULT_PROJECT = "iqc"
+DEFAULT_PROJECT = "IQC手持设备读数识别"
 DEFAULT_TOOL = "万用表#287C#Fluke"
 DEFAULT_TASK = "1"
 
@@ -134,6 +136,34 @@ def build_multipart_form(fields: Dict[str, str], file_field: str, file_path: str
     return body, content_type_header
  
 
+def _infer_once(base_url, image_path, project, tool, task_id, timeout):
+    """Single inference request with timing."""
+    task_json = json.dumps(
+        [{"project": project}, {"tool": tool}, {"task": task_id}],
+        ensure_ascii=False,
+    )
+    body, content_type_header = build_multipart_form(
+        fields={"task": task_json},
+        file_field="image",
+        file_path=image_path,
+    )
+    t0 = time.perf_counter()
+    try:
+        status, text = http_json_request(
+            "POST",
+            f"{base_url}/v1/iqc/infer",
+            timeout,
+            data=body,
+            headers={"Content-Type": content_type_header},
+        )
+        dt = time.perf_counter() - t0
+        ok = 200 <= status < 300
+        return ok, status, dt, text
+    except Exception as exc:
+        dt = time.perf_counter() - t0
+        return False, 0, dt, str(exc)
+
+
 def infer_check(
     base_url: str,
     image_path: str,
@@ -208,6 +238,63 @@ def infer_check(
     return ok
 
 
+def concurrency_check(
+    base_url: str,
+    image_path: str,
+    project: str,
+    tool: str,
+    task_id: str,
+    timeout: int,
+    concurrency: int,
+    total_requests: int,
+) -> bool:
+    """Concurrent load test mode."""
+    print_header("[Check] Concurrency /v1/iqc/infer")
+    print(f"  Concurrency   : {concurrency}")
+    print(f"  Total Requests: {total_requests}")
+
+    if not os.path.isfile(image_path):
+        print(f"  Result : FAIL (image not found: {image_path})")
+        return False
+
+    latencies = []
+    ok_count = 0
+    status_count = {}
+    t_begin = time.perf_counter()
+
+    with ThreadPoolExecutor(max_workers=concurrency) as executor:
+        futures = [
+            executor.submit(
+                _infer_once, base_url, image_path, project, tool, task_id, timeout
+            )
+            for _ in range(total_requests)
+        ]
+        
+        for f in as_completed(futures):
+            ok, status, dt, _ = f.result()
+            latencies.append(dt)
+            ok_count += 1 if ok else 0
+            status_count[status] = status_count.get(status, 0) + 1
+
+    elapsed = time.perf_counter() - t_begin
+    fail_count = total_requests - ok_count
+    rps = total_requests / elapsed if elapsed > 0 else 0.0
+
+    latencies.sort()
+    p50 = latencies[int(len(latencies) * 0.50)] if latencies else 0
+    p95 = latencies[int(len(latencies) * 0.95)] if latencies else 0
+    p99 = latencies[int(len(latencies) * 0.99)] if latencies else 0
+
+    print(f"  Success/Fail  : {ok_count}/{fail_count}")
+    print(f"  Status Dist   : {status_count}")
+    print(f"  Total Time    : {elapsed:.2f}s")
+    print(f"  Throughput    : {rps:.2f} req/s")
+    print(f"  Latency       : p50={p50:.3f}s p95={p95:.3f}s p99={p99:.3f}s")
+    ok = fail_count == 0
+    print(f"  Result        : {'PASS' if ok else 'FAIL'}")
+    return ok
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="独立的 IQC 服务网络通路测试脚本（纯标准库）",
@@ -220,6 +307,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--project", default=DEFAULT_PROJECT, help="项目名称")
     parser.add_argument("--tool", default=DEFAULT_TOOL, help="工具/设备型号")
     parser.add_argument("--task", default=DEFAULT_TASK, help="任务序号，例如 1")
+    parser.add_argument("--concurrency", type=int, default=1, help="并发数（同时飞行请求数）")
+    parser.add_argument("--requests", type=int, default=1, help="总请求数")
     return parser.parse_args()
 
 
@@ -241,14 +330,26 @@ def main() -> int:
 
     ok_infer = True
     if not args.no_infer:
-        ok_infer = infer_check(
-            base_url=base_url,
-            image_path=args.image,
-            project=args.project,
-            tool=args.tool,
-            task_id=args.task,
-            timeout=max(args.timeout, 30),
-        )
+        if args.concurrency > 1 or args.requests > 1:
+            ok_infer = concurrency_check(
+                base_url=base_url,
+                image_path=args.image,
+                project=args.project,
+                tool=args.tool,
+                task_id=args.task,
+                timeout=max(args.timeout, 30),
+                concurrency=args.concurrency,
+                total_requests=args.requests,
+            )
+        else:
+            ok_infer = infer_check(
+                base_url=base_url,
+                image_path=args.image,
+                project=args.project,
+                tool=args.tool,
+                task_id=args.task,
+                timeout=max(args.timeout, 30),
+            )
 
     print_header("[Summary]")
     print(f"  TCP      : {'PASS' if ok_tcp else 'FAIL'}")

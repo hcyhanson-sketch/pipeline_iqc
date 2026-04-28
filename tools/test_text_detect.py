@@ -1,21 +1,80 @@
 import os
+import argparse
 import cv2
 import numpy as np
 from paddleocr import TextDetection
 
-# Initialize model
-model = TextDetection(
-    model_name="PP-OCRv5_server_det",
-    model_dir="/home/hanchuanyi/workspace/IQC/pipeline_IQC/models/text_dec_model/iqc_text_detect"
+parser = argparse.ArgumentParser(description="Test PaddleOCR text detection")
+parser.add_argument(
+    "--input",
+    default="/home/hanchuanyi/workspace/IQC/pipeline_IQC/data/test_15_images/音频扫频信号发生器.png",
+    help="Input image path",
 )
+parser.add_argument(
+    "--output",
+    default="output",
+    help="Output directory for visualization",
+)
+parser.add_argument(
+    "--model-dir",
+    default="/home/hanchuanyi/workspace/IQC/pipeline_IQC/models/text_dec_model/iqc_text_detect",
+    help="PaddleOCR detection model directory",
+)
+parser.add_argument(
+    "--device",
+    default="gpu:0",
+    help="Device to run inference on, e.g. gpu:0 or cpu",
+)
+args = parser.parse_args()
+
+
+def create_model(device: str, *, enable_mkldnn: bool = True, enable_cinn: bool = True):
+    return TextDetection(
+        model_name="PP-OCRv5_server_det",
+        model_dir=args.model_dir,
+        device=device,
+        enable_mkldnn=enable_mkldnn,
+        enable_cinn=enable_cinn,
+    )
+
 
 # Input and output paths
-input_img = "data/test_images/test_text_detection_full_image/Image_20251230104006323.jpg"
-output_dir = "output"
+input_img = args.input
+output_dir = args.output
 os.makedirs(output_dir, exist_ok=True)
 
-# Run detection
-output = model.predict(input=input_img, batch_size=1)
+# Initialize model and run detection:
+# 1) requested device
+# 2) if CUDA OOM -> CPU
+# 3) if CPU oneDNN/PIR unsupported -> CPU with mkldnn/cinn disabled
+try:
+    model = create_model(args.device)
+    output = model.predict(input=input_img, batch_size=1)
+except OSError as e:
+    err_msg = str(e).lower()
+    if "out of memory" in err_msg and args.device.lower() != "cpu":
+        print("CUDA OOM detected, fallback to CPU...")
+        try:
+            model = create_model("cpu")
+            output = model.predict(input=input_img, batch_size=1)
+        except NotImplementedError as e2:
+            e2_msg = str(e2)
+            if "ConvertPirAttribute2RuntimeAttribute" in e2_msg:
+                print("CPU oneDNN path unsupported, retry with enable_mkldnn=False and enable_cinn=False...")
+                model = create_model("cpu", enable_mkldnn=False, enable_cinn=False)
+                output = model.predict(input=input_img, batch_size=1)
+            else:
+                raise
+    else:
+        raise
+except NotImplementedError as e:
+    err_msg = str(e)
+    if args.device.lower() == "cpu" and "ConvertPirAttribute2RuntimeAttribute" in err_msg:
+        print("CPU oneDNN path unsupported, retry with enable_mkldnn=False and enable_cinn=False...")
+        model = create_model("cpu", enable_mkldnn=False, enable_cinn=False)
+        output = model.predict(input=input_img, batch_size=1)
+    else:
+        raise
 
 # Print results
 print(f"\n{'='*60}")
