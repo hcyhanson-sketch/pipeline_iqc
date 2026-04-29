@@ -26,10 +26,12 @@
 cache/
 ├── 20260429_143022_a1b2c3d4/           # OCR 请求
 │   ├── image.jpg
-│   └── task.json
+│   ├── task.json
+│   └── request_info.json              # 🆕 请求人信息
 ├── 20260429_143024_e5f6g7h8/           # VL 请求
 │   ├── image.jpg
 │   ├── task.json
+│   ├── request_info.json              # 🆕 请求人信息
 │   └── vl_api/                         # VL API 缓存子目录
 │       ├── payload.json
 │       ├── response.json
@@ -45,6 +47,7 @@ cache/
 cache/20260429_143024_e5f6g7h8/
 ├── image.jpg                    # 输入图像（由 cache_input_image 创建）
 ├── task.json                    # 任务信息（project/tool/task）
+├── request_info.json            # 请求人详细信息（新增）
 └── vl_api/                      # VL API 交互详情
     ├── payload.json             # VL API 请求负载
     ├── response.json            # VL API 响应数据
@@ -71,6 +74,41 @@ cache/20260429_143024_e5f6g7h8/
   "image_shape": [1080, 1920, 3]
 }
 ```
+
+### request_info.json (新增)
+- 请求人的详细信息，用于审计和追踪
+- 结构示例：
+```json
+{
+  "timestamp": "2026-04-29T14:30:22.123456",
+  "ip_address": "192.168.1.100",
+  "port": 54321,
+  "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+  "accept_language": "zh-CN,zh;q=0.9,en;q=0.8",
+  "accept_encoding": "gzip, deflate, br",
+  "content_type": "multipart/form-data; boundary=----...",
+  "content_length": "2048576",
+  "host": "localhost:8001",
+  "x_forwarded_for": "10.0.0.1",
+  "x_real_ip": "10.0.0.1",
+  "x_client_id": "mobile-app-v2",
+  "x_user_id": "user_12345",
+  "headers": {
+    "connection": "keep-alive",
+    "cache-control": "no-cache",
+    "accept": "*/*"
+  }
+}
+```
+
+**字段说明：**
+- `ip_address` - 客户端 IP 地址（若在代理后，参考 `x_forwarded_for` 或 `x_real_ip`）
+- `port` - 客户端端口
+- `user_agent` - 客户端浏览器或应用信息
+- `accept_language` - 客户端语言偏好
+- `x_forwarded_for` / `x_real_ip` - 代理后的真实 IP（如果有）
+- `x_client_id` / `x_user_id` - 自定义客户端或用户标识符（如果发送）
+- `headers` - 其他 HTTP 头信息（敏感头如 Authorization 已排除）
 
 ### payload.json (VL API only)
 - VL API POST 请求的 JSON 载荷
@@ -123,7 +161,8 @@ cache/20260429_143024_e5f6g7h8/
 ### 请求级调试
 - **验证输入图像** - 检查 `image.jpg` 确认发送的图像
 - **追踪任务信息** - 检查 `task.json` 中的 project/tool/task 参数
-- **审计请求历史** - 按时间戳遍历 `cache/` 目录
+- **审计请求人** - 检查 `request_info.json` 中的 IP、用户代理等
+- **追踪请求历史** - 按时间戳遍历 `cache/` 目录，关联请求人信息
 
 ### VL API 级调试 (仅 VL 请求)
 - **验证 VL 请求参数** - 检查 `vl_api/payload.json` 中的配置

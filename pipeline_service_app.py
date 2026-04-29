@@ -33,7 +33,7 @@ import time
 import cv2
 import numpy as np
 import uvicorn
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile, Request
 from fastapi.responses import JSONResponse
 
 # 同时支持包导入和直接运行
@@ -83,6 +83,7 @@ async def health():
 
 @app.post("/v1/iqc/infer", summary="图像识别推理")
 async def infer(
+    request: Request,
     image: UploadFile = File(..., description="待识别的设备截图（jpg/png）"),
     task: str = Form(
         ...,
@@ -132,7 +133,7 @@ async def infer(
         )
 
     # ── 4.5. 缓存外部请求的输入图像 ──
-    cache_input_image(img_orig, task_data)
+    cache_input_image(img_orig, task_data, request)
 
     # ── 5. 构造上下文 & 执行流水线 ──
     ctx = PipelineContext(

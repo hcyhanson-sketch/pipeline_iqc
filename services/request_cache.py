@@ -28,17 +28,19 @@ def _create_cache_dir() -> Path:
     return cache_dir
 
 
-def cache_input_image(image_bgr, task_data: dict) -> None:
-    """Cache input image from external request.
+def cache_input_image(image_bgr, task_data: dict, request=None) -> None:
+    """Cache input image from external request with requester info.
     
     Creates directory structure:
         cache/<YYYYMMDD_HHMMSS_<UUID>>/
-            image.jpg       - input image
-            task.json       - task metadata (project/tool/task)
+            image.jpg           - input image
+            task.json           - task metadata (project/tool/task)
+            request_info.json   - requester details (IP, User-Agent, etc.)
     
     Args:
         image_bgr: Input image (BGR format from cv2.imdecode)
         task_data: Parsed task dict with keys: project, tool, task
+        request: FastAPI Request object (optional, for extracting requester info)
     """
     try:
         cache_dir = _create_cache_dir()
@@ -70,7 +72,77 @@ def cache_input_image(image_bgr, task_data: dict) -> None:
         with open(task_path, "w", encoding="utf-8") as f:
             json.dump(task_cache, f, indent=2, ensure_ascii=False)
         
+        # 3. Save request info (requester details)
+        request_info = _extract_request_info(request, now)
+        request_info_path = request_dir / "request_info.json"
+        with open(request_info_path, "w", encoding="utf-8") as f:
+            json.dump(request_info, f, indent=2, ensure_ascii=False)
+        
         _LOG.info(f"Input request cached to {request_dir}")
         
     except Exception as e:
         _LOG.warning(f"Failed to cache input request: {e}")
+
+
+def _extract_request_info(request, timestamp: datetime) -> dict:
+    """Extract requester information from FastAPI Request object.
+    
+    Args:
+        request: FastAPI Request object or None
+        timestamp: Request timestamp
+        
+    Returns:
+        Dictionary with requester details
+    """
+    info = {
+        "timestamp": timestamp.isoformat(),
+        "ip_address": None,
+        "port": None,
+        "user_agent": None,
+        "accept_language": None,
+        "content_type": None,
+        "headers": {},
+    }
+    
+    if request is None:
+        info["note"] = "Request object not available"
+        return info
+    
+    # Extract IP and port
+    if hasattr(request, "client") and request.client:
+        info["ip_address"] = request.client.host
+        info["port"] = request.client.port
+    
+    # Extract useful headers
+    if hasattr(request, "headers"):
+        headers_dict = dict(request.headers)
+        
+        # Common headers for audit trail
+        audit_headers = [
+            "user-agent",
+            "accept-language", 
+            "accept-encoding",
+            "content-type",
+            "content-length",
+            "host",
+            "referer",
+            "authorization",  # username if present
+            "x-forwarded-for",  # client IP if behind proxy
+            "x-real-ip",  # real IP if behind proxy
+            "x-client-id",  # custom client identifier
+            "x-user-id",  # custom user identifier
+            "x-request-id",  # request tracking
+        ]
+        
+        for header in audit_headers:
+            if header in headers_dict:
+                key = header.replace("-", "_")
+                info[key] = headers_dict[header]
+        
+        # Store all headers for reference (but exclude sensitive ones)
+        sensitive_headers = {"authorization", "cookie", "x-api-key"}
+        for k, v in headers_dict.items():
+            if k.lower() not in sensitive_headers:
+                info["headers"][k.lower()] = v
+    
+    return info

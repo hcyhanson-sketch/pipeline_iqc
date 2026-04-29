@@ -12,6 +12,7 @@
 cache/YYYYMMDD_HHMMSS_UUID/
 ├── image.jpg                    # 输入图像 (所有请求)
 ├── task.json                    # 任务信息 (所有请求)
+├── request_info.json            # 请求人详细信息 (所有请求) 🆕
 └── vl_api/                      # VL API 交互 (仅 VL 请求)
     ├── payload.json
     ├── response.json
@@ -57,6 +58,7 @@ run_stages(ctx)  # 可能调用 VL API
 ### 请求层（所有请求）
 - ✓ `image.jpg` - JPEG 编码的输入图像
 - ✓ `task.json` - 请求元信息（project/tool/task/timestamp/...）
+- ✓ `request_info.json` - 请求人信息（IP/User-Agent/端口/语言偏好等） 🆕
 
 ### VL API 层（仅 VL 请求）
 - ✓ `payload.json` - VL API 请求载荷（file 字段缩略）
@@ -92,6 +94,7 @@ cat cache/20260429_140001_e5f6g7h8/vl_api/response.json
 |------|---------|
 | 验证输入图像 | `image.jpg` |
 | 检查任务参数 | `task.json` |
+| 查看请求人信息 | `request_info.json` (IP、User-Agent等) 🆕 |
 | 查看 VL 请求参数 | `vl_api/payload.json` |
 | 分析 VL API 响应 | `vl_api/response.json` |
 | 审计请求历史 | `ls -lt cache/` |
