@@ -1,7 +1,7 @@
 """VL API client helpers.
 
 This module calls external VL service and extracts HTML table snippets
-from response JSON. All external requests are cached with fine granularity.
+from response JSON. VL API requests are cached separately in services/request_cache.py.
 """
 
 from __future__ import annotations
@@ -58,8 +58,7 @@ def _collect_html_tables_from_text(text: str) -> list[str]:
 def call_layout_parsing_api(image_bgr, cfg: dict) -> dict:
     """Call external VL layout parsing API and return response JSON.
     
-    Automatically caches all request details (image, payload, response) to:
-      cache/<YYYYMMDD_HHMMSS_<UUID>>/
+    VL API request details are cached separately via cache_vl_api_interaction().
     """
     vl_cfg = cfg.get("vl_api", {}) if isinstance(cfg, dict) else {}
     url = str(vl_cfg.get("url", "")).strip()
@@ -106,8 +105,8 @@ def call_layout_parsing_api(image_bgr, cfg: dict) -> dict:
     if data.get("errorCode") != 0:
         raise RuntimeError(f"VL API error {data.get('errorCode')}: {data.get('errorMsg')}")
 
-    # Cache the request and response with fine granularity
-    _cache_vl_request(image_bgr, payload, data)
+    # Cache the VL API interaction
+    _cache_vl_api_interaction(image_bgr, payload, data)
 
     return data
 
@@ -164,15 +163,16 @@ def _create_cache_dir() -> Path:
     return cache_dir
 
 
-def _cache_vl_request(image_bgr, payload: dict, response: dict) -> None:
-    """Cache VL API request and response with fine granularity.
+def _cache_vl_api_interaction(image_bgr, payload: dict, response: dict) -> None:
+    """Cache VL API interaction with fine granularity.
     
     Creates directory structure:
-        cache/<YYYYMMDD_HHMMSS_<UUID>>/
-            input.jpg          - input image
-            request.json       - request payload (with file key stripped for size)
+        cache/<YYYYMMDD_HHMMSS_<UUID>>/vl_api/
+            payload.json       - request payload (with file key stripped for size)
             response.json      - response body
             metadata.json      - metadata about the request/response
+    
+    Note: Input image is already cached in parent directory by cache_input_image()
     """
     try:
         cache_dir = _create_cache_dir()
@@ -181,45 +181,36 @@ def _cache_vl_request(image_bgr, payload: dict, response: dict) -> None:
         now = datetime.now()
         timestamp = now.strftime("%Y%m%d_%H%M%S")
         uuid_str = str(uuid4())[:8]
-        request_dir = cache_dir / f"{timestamp}_{uuid_str}"
+        request_dir = cache_dir / f"{timestamp}_{uuid_str}" / "vl_api"
         request_dir.mkdir(exist_ok=True, parents=True)
         
-        # 1. Save input image
-        ok, encoded = cv2.imencode(".jpg", image_bgr)
-        if ok:
-            image_path = request_dir / "input.jpg"
-            with open(image_path, "wb") as f:
-                f.write(encoded.tobytes())
-        
-        # 2. Save request payload (strip large file field)
+        # 1. Save request payload (strip large file field)
         request_cache = deepcopy(payload)
         if "file" in request_cache:
             file_b64 = request_cache["file"]
             request_cache["file"] = f"<base64 image, {len(file_b64)} chars>"
         
-        request_path = request_dir / "request.json"
+        request_path = request_dir / "payload.json"
         with open(request_path, "w", encoding="utf-8") as f:
             json.dump(request_cache, f, indent=2, ensure_ascii=False)
         
-        # 3. Save response body
+        # 2. Save response body
         response_path = request_dir / "response.json"
         with open(response_path, "w", encoding="utf-8") as f:
             json.dump(response, f, indent=2, ensure_ascii=False)
         
-        # 4. Save metadata
+        # 3. Save metadata
         metadata = {
             "timestamp": now.isoformat(),
             "request_id": f"{timestamp}_{uuid_str}",
             "image_shape": list(image_bgr.shape) if hasattr(image_bgr, "shape") else None,
-            "request_keys": list(request_cache.keys()),
             "response_errorCode": response.get("errorCode"),
-            "cache_path": str(request_dir),
         }
         metadata_path = request_dir / "metadata.json"
         with open(metadata_path, "w", encoding="utf-8") as f:
             json.dump(metadata, f, indent=2, ensure_ascii=False)
         
-        _LOG.info(f"VL API request cached to {request_dir}")
+        _LOG.info(f"VL API interaction cached to {request_dir}")
         
     except Exception as e:
-        _LOG.warning(f"Failed to cache VL request: {e}")
+        _LOG.warning(f"Failed to cache VL API interaction: {e}")

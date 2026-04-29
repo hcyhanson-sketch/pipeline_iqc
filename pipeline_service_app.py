@@ -43,6 +43,7 @@ try:
     from pipeline_IQC.services.model_registry import ModelRegistry
     from pipeline_IQC.services.resolver import resolve_profile, get_all_resolved_profiles
     from pipeline_IQC.services.orchestrator import run_stages
+    from pipeline_IQC.services.request_cache import cache_input_image
     from pipeline_IQC.stages.base import PipelineEarlyStop
     from pipeline_IQC.schemas.request import parse_task, resolve_template_path
     from pipeline_IQC.schemas.response import build_success_response, build_no_screen_response
@@ -52,6 +53,7 @@ except ImportError:
     from services.model_registry import ModelRegistry
     from services.resolver import resolve_profile, get_all_resolved_profiles
     from services.orchestrator import run_stages
+    from services.request_cache import cache_input_image
     from stages.base import PipelineEarlyStop
     from schemas.request import parse_task, resolve_template_path
     from schemas.response import build_success_response, build_no_screen_response
@@ -128,6 +130,9 @@ async def infer(
             status_code=400,
             detail="Cannot decode uploaded image. Please upload a valid jpg/png file.",
         )
+
+    # ── 4.5. 缓存外部请求的输入图像 ──
+    cache_input_image(img_orig, task_data)
 
     # ── 5. 构造上下文 & 执行流水线 ──
     ctx = PipelineContext(
