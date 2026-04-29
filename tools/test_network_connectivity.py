@@ -40,7 +40,7 @@ DEFAULT_URL = "http://172.16.92.211:8001"
 DEFAULT_TIMEOUT = 10
 DEFAULT_IMAGE = "data/test_images/Image_4.jpg"
 DEFAULT_PROJECT = "IQC手持设备读数识别"
-DEFAULT_TOOL = "万用表#287C#Fluke"
+DEFAULT_TOOL = "透过率##"
 DEFAULT_TASK = "1"
 
 

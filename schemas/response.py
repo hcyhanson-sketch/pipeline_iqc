@@ -21,6 +21,7 @@ def build_success_response(ctx: "PipelineContext", task_data: dict) -> dict:
             "recognized_text": r["recognized_text"],
             "confidence": round(float(r["confidence"]), 4),
             "iou_with_template": round(float(r["iou_with_template"]), 4),
+            "structured_value": r.get("structured_value"),
             "postprocess_input": r.get("postprocess_input", {}),
         }
         for r in results

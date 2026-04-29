@@ -54,9 +54,45 @@ def _resolve_model_profile(name: str, profiles: dict) -> dict:
 
 def _match_rule(rule_match: dict, task: dict) -> bool:
     """True if every key in *rule_match* equals the corresponding *task* value."""
-    for key, expected in rule_match.items():
-        if task.get(key) != expected:
+    def _tool_equivalent(a, b) -> bool:
+        def _split_tool(raw: str) -> tuple[str, str, str]:
+            s = str(raw or "").strip()
+            if not s:
+                return "", "", ""
+            parts = [p.strip() for p in s.split("#")]
+            if len(parts) == 1:
+                return parts[0], "", ""
+            if len(parts) == 2:
+                return parts[0], parts[1], ""
+            return parts[0], parts[1], "#".join(parts[2:]).strip()
+
+        def _norm(s: str) -> str:
+            return str(s or "").strip().casefold()
+
+        a_name, a_model, a_vendor = _split_tool(str(a))
+        b_name, b_model, b_vendor = _split_tool(str(b))
+
+        # name must match
+        if _norm(a_name) != _norm(b_name):
             return False
+
+        # if both sides omit model+vendor, treat as same
+        a_no_mv = (not _norm(a_model)) and (not _norm(a_vendor))
+        b_no_mv = (not _norm(b_model)) and (not _norm(b_vendor))
+        if a_no_mv and b_no_mv:
+            return True
+
+        # otherwise require full exact tool text match (backward-compatible)
+        return str(a).strip() == str(b).strip()
+
+    for key, expected in rule_match.items():
+        actual = task.get(key)
+        if key == "tool":
+            if not _tool_equivalent(actual, expected):
+                return False
+        else:
+            if actual != expected:
+                return False
     return True
 
 

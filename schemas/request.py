@@ -29,6 +29,23 @@ def _split_tool(tool_text: str) -> tuple[str, str, str]:
     return parts[0], parts[1], "#".join(parts[2:]).strip()
 
 
+def _canonicalize_tool(tool_text: str) -> str:
+    """Canonicalize tool text when model/vendor are omitted.
+
+    Examples:
+      透过率##  -> 透过率
+      透过率    -> 透过率
+      透过率#A#M -> keep as-is
+    """
+    raw = str(tool_text or "").strip()
+    if not raw:
+        return raw
+    name, model, vendor = _split_tool(raw)
+    if "#" in raw and not _norm(model) and not _norm(vendor):
+        return name
+    return raw
+
+
 def _resolve_project_dir(devices_root: str, project: str) -> str | None:
     """Resolve project directory under ``<templates_root>/devices``.
 
@@ -59,7 +76,7 @@ def _find_similar_tools(candidates: list[str], req_tool: str, limit: int = 3) ->
 
     Returns list of similar tool names, sorted by relevance.
     """
-    req_name, req_model, _ = _split_tool(req_tool)
+    req_name, _, _ = _split_tool(req_tool)
     req_name_n = _norm(req_name)
 
     # Group candidates by normalized name prefix
@@ -69,7 +86,7 @@ def _find_similar_tools(candidates: list[str], req_tool: str, limit: int = 3) ->
         c_name_n = _norm(c_name)
         # Count common prefix chars
         common = 0
-        for i, (rc, cc) in enumerate(zip(req_name_n, c_name_n)):
+        for rc, cc in zip(req_name_n, c_name_n):
             if rc == cc:
                 common += 1
             else:
@@ -210,6 +227,9 @@ def parse_task(task_json_str: str) -> dict:
     missing = [f for f in required if not task.get(f)]
     if missing:
         raise ValueError(f"Missing required task fields: {missing}")
+
+    # Compatibility: 透过率## should be treated the same as 透过率.
+    task["tool"] = _canonicalize_tool(task.get("tool", ""))
 
     return task
 

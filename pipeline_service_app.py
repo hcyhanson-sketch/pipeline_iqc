@@ -106,15 +106,18 @@ async def infer(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
-    # ── 3. 定位模板 ──
-    try:
-        template_path = resolve_template_path(
-            task_data, profile.get("templates_root", ""),
-        )
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-    except FileNotFoundError as e:
-        raise HTTPException(status_code=404, detail=str(e))
+    # ── 3. 定位模板（可按路由配置跳过） ──
+    requires_template = bool(profile.get("requires_template", True))
+    template_path = ""
+    if requires_template:
+        try:
+            template_path = resolve_template_path(
+                task_data, profile.get("templates_root", ""),
+            )
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        except FileNotFoundError as e:
+            raise HTTPException(status_code=404, detail=str(e))
 
     # ── 4. 解码图像 ──
     image_bytes = await image.read()

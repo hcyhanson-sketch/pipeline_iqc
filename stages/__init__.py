@@ -6,5 +6,6 @@ from . import (          # noqa: F401 — side-effect imports trigger @register
     detect_text,
     match_rois,
     recognize_text,
+    recognize_vl,
     postprocess,
 )

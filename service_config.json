@@ -14,6 +14,9 @@
   },
 
   "pipelines": {
+    "vl_table_extract": [
+      "recognize_vl", "postprocess"
+    ],
     "standard": [
       "detect_screen", "deskew", "detect_text",
       "match_rois", "recognize_text", "postprocess"
@@ -21,6 +24,29 @@
   },
 
   "routing": [
+    {
+      "_comment": "透过率设备（VL模型）— 单表格抽取第3/4列",
+      "match": {
+        "project": "IQC手持设备读数识别",
+        "tool": "透过率##"
+      },
+      "model_profile": "default",
+      "pipeline": "vl_table_extract",
+      "postprocess_handler": "vl_table_col34",
+      "params": {
+        "requires_template": false,
+        "vl_api": {
+          "url": "http://172.16.92.211:8900/layout-parsing",
+          "timeout": 600,
+          "fileType": 1,
+          "visualize": true,
+          "useLayoutDetection": true,
+          "prettifyMarkdown": true,
+          "layoutThreshold": 0.2,
+          "useChartRecognition": true
+        }
+      }
+    },
     {
       "_comment": "IQC 项目 — 默认模型 + 标准流程",
       "match": {"project": "IQC手持设备读数识别"},
