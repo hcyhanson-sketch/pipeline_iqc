@@ -9,12 +9,20 @@ import json
 from pathlib import Path
 from typing import Optional
 
+try:
+    from pipeline_IQC.services.cache_paths import CACHE_ROOT
+except ImportError:
+    try:
+        from services.cache_paths import CACHE_ROOT
+    except ImportError:
+        from IQC.pipeline_IQC.services.cache_paths import CACHE_ROOT
+
 
 def print_requester_audit(cache_dir: Optional[Path] = None):
     """打印请求人审计信息"""
     
     if cache_dir is None:
-        cache_dir = Path.cwd() / "cache"
+        cache_dir = CACHE_ROOT
     
     if not cache_dir.exists():
         print(f"❌ 缓存目录不存在: {cache_dir}")
@@ -128,7 +136,7 @@ def print_requester_audit(cache_dir: Optional[Path] = None):
 
 def show_specific_request(request_id: str):
     """显示特定请求的完整信息"""
-    cache_dir = Path.cwd() / "cache"
+    cache_dir = CACHE_ROOT
     req_dir = cache_dir / request_id
     
     if not req_dir.exists():

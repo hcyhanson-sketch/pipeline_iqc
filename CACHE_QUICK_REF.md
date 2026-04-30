@@ -2,14 +2,14 @@
 
 ## 概述
 
-**任何外部请求进来时，都自动保存到 `cache/` 目录**
+**任何外部请求进来时，都自动保存到 `/home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/` 目录**
 
 不仅仅是 VL 模型，OCR 等所有请求都有缓存记录。
 
 ## 缓存目录结构
 
 ```
-cache/YYYYMMDD_HHMMSS_UUID/
+/home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/YYYYMMDD_HHMMSS_UUID/
 ├── image.jpg                    # 输入图像 (所有请求)
 ├── task.json                    # 任务信息 (所有请求)
 ├── request_info.json            # 请求人详细信息 (所有请求) 🆕
@@ -42,7 +42,7 @@ img_orig = cv2.imdecode(...)
 
 # 3. 🆕 缓存输入 ← 关键新增
 cache_input_image(img_orig, task_data)
-# → cache/YYYYMMDD_HHMMSS_UUID/
+# → /home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/YYYYMMDD_HHMMSS_UUID/
 #   ├─ image.jpg
 #   └─ task.json
 
@@ -50,7 +50,7 @@ cache_input_image(img_orig, task_data)
 ctx = PipelineContext(...)
 run_stages(ctx)  # 可能调用 VL API
 # → 若调用 VL API，则自动保存到
-#   cache/YYYYMMDD_HHMMSS_UUID/vl_api/
+#   /home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/YYYYMMDD_HHMMSS_UUID/vl_api/
 ```
 
 ## 自动缓存的内容
@@ -78,14 +78,14 @@ run_stages(ctx)  # 可能调用 VL API
 
 ```bash
 # 列出所有缓存
-ls -lh cache/
+ls -lh /home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/
 
 # 查看特定请求
-cat cache/20260429_140001_e5f6g7h8/task.json
+cat /home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/20260429_140001_e5f6g7h8/task.json
 
 # 查看 VL API 交互
-cat cache/20260429_140001_e5f6g7h8/vl_api/payload.json
-cat cache/20260429_140001_e5f6g7h8/vl_api/response.json
+cat /home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/20260429_140001_e5f6g7h8/vl_api/payload.json
+cat /home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/20260429_140001_e5f6g7h8/vl_api/response.json
 ```
 
 ## 调试用途
@@ -97,15 +97,15 @@ cat cache/20260429_140001_e5f6g7h8/vl_api/response.json
 | 查看请求人信息 | `request_info.json` (IP、User-Agent等) 🆕 |
 | 查看 VL 请求参数 | `vl_api/payload.json` |
 | 分析 VL API 响应 | `vl_api/response.json` |
-| 审计请求历史 | `ls -lt cache/` |
+| 审计请求历史 | `ls -lt /home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/` |
 
 ## 注意事项
 
 - ✓ **自动启用** - 无需配置，自动缓存所有请求
 - ✓ **容错设计** - 缓存失败不中断流程，仅记录警告
 - ✓ **不影响性能** - 缓存操作后台进行，不阻塞主流程
-- ✓ **已排除版本控制** - `cache/` 在 `.gitignore` 中
-- ⚠ **磁盘空间** - 定期清理过期缓存（`rm -rf cache/`）
+- ✓ **已避开版本控制** - 缓存已写入仓库外目录，不会跟随当前仓库提交
+- ⚠ **磁盘空间** - 定期清理过期缓存（`rm -rf /home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/`）
 
 ## 相关文档
 

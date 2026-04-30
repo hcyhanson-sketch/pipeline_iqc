@@ -23,7 +23,7 @@
 所有外部请求都在顶层创建独立目录：
 
 ```
-cache/
+/home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/
 ├── 20260429_143022_a1b2c3d4/           # OCR 请求
 │   ├── image.jpg
 │   ├── task.json
@@ -44,7 +44,7 @@ cache/
 对于 VL（Vision Language）模型请求，缓存结构如下：
 
 ```
-cache/20260429_143024_e5f6g7h8/
+/home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/20260429_143024_e5f6g7h8/
 ├── image.jpg                    # 输入图像（由 cache_input_image 创建）
 ├── task.json                    # 任务信息（project/tool/task）
 ├── request_info.json            # 请求人详细信息（新增）
@@ -152,7 +152,7 @@ cache/20260429_143024_e5f6g7h8/
 - ✓ 缓存自动创建（无需手动配置）
 - ✓ 每个请求自动保存所有相关文件
 - ✓ 缓存失败时仅记录警告（不中断主流程）
-- ✓ `cache/` 目录已添加到 `.gitignore`（不会提交到版本控制）
+- ✓ 缓存目录已迁移到仓库外的调试目录，默认不会随仓库提交
 
 ## 调试用途
 
@@ -162,7 +162,7 @@ cache/20260429_143024_e5f6g7h8/
 - **验证输入图像** - 检查 `image.jpg` 确认发送的图像
 - **追踪任务信息** - 检查 `task.json` 中的 project/tool/task 参数
 - **审计请求人** - 检查 `request_info.json` 中的 IP、用户代理等
-- **追踪请求历史** - 按时间戳遍历 `cache/` 目录，关联请求人信息
+- **追踪请求历史** - 按时间戳遍历新缓存目录，关联请求人信息
 
 ### VL API 级调试 (仅 VL 请求)
 - **验证 VL 请求参数** - 检查 `vl_api/payload.json` 中的配置
@@ -174,13 +174,13 @@ cache/20260429_143024_e5f6g7h8/
 - 缓存操作在后台执行，不阻塞主流程
 - 缓存失败不会中断请求处理（仅记录 warning 日志）
 - 磁盘空间：每个请求约 50KB ~ 500KB（取决于图像大小）
-- 可定期清理 `cache/` 目录下超过一定时间的旧请求
+- 可定期清理新缓存目录下超过一定时间的旧请求
 
 ## 配置
 
 无需额外配置。缓存机制自动启用：
 
-- **请求层缓存路径**：当前工作目录下的 `cache/` 子目录
+- **请求层缓存路径**：`/home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/`
 - **触发时机**：每个 `/v1/iqc/infer` 请求
 - **日志输出**：INFO 级别日志记录缓存位置
 

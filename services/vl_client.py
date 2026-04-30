@@ -18,6 +18,8 @@ from uuid import uuid4
 import cv2
 import requests
 
+from .cache_paths import get_cache_root
+
 _LOG = logging.getLogger(__name__)
 
 
@@ -152,22 +154,12 @@ def extract_html_tables_from_vl_response(data: dict) -> list[str]:
     return uniq
 
 
-def _create_cache_dir() -> Path:
-    """Create cache directory in current working directory.
-    
-    Returns:
-        Path to cache directory (created if needed)
-    """
-    cache_dir = Path.cwd() / "cache"
-    cache_dir.mkdir(exist_ok=True, parents=True)
-    return cache_dir
-
-
 def _cache_vl_api_interaction(image_bgr, payload: dict, response: dict) -> None:
     """Cache VL API interaction with fine granularity.
     
     Creates directory structure:
-        cache/<YYYYMMDD_HHMMSS_<UUID>>/vl_api/
+        /home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/
+        <YYYYMMDD_HHMMSS_<UUID>>/vl_api/
             payload.json       - request payload (with file key stripped for size)
             response.json      - response body
             metadata.json      - metadata about the request/response
@@ -175,7 +167,7 @@ def _cache_vl_api_interaction(image_bgr, payload: dict, response: dict) -> None:
     Note: Input image is already cached in parent directory by cache_input_image()
     """
     try:
-        cache_dir = _create_cache_dir()
+        cache_dir = get_cache_root()
         
         # Create subdirectory with timestamp and UUID for fine granularity
         now = datetime.now()

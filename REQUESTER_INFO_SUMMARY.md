@@ -12,10 +12,10 @@
 
 ## 缓存文件结构
 
-每个请求在 `cache/YYYYMMDD_HHMMSS_UUID/` 下保存：
+每个请求在 `/home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/YYYYMMDD_HHMMSS_UUID/` 下保存：
 
 ```
-cache/20260429_173400_85097a10/
+/home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/20260429_173400_85097a10/
 ├── image.jpg              # 输入图像
 ├── task.json              # 任务信息 (project/tool/task)
 ├── request_info.json      # 🆕 请求人详细信息
@@ -103,43 +103,43 @@ python audit_requester_info.py 20260429_143022_a1b2c3d4
 #### 3. 手动查看 JSON
 ```bash
 # 查看请求信息
-cat cache/20260429_173400_85097a10/request_info.json | python -m json.tool
+cat /home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/20260429_173400_85097a10/request_info.json | python -m json.tool
 
 # 查看任务信息
-cat cache/20260429_173400_85097a10/task.json | python -m json.tool
+cat /home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/20260429_173400_85097a10/task.json | python -m json.tool
 
 # 查看输入图像
-file cache/20260429_173400_85097a10/image.jpg
+file /home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/20260429_173400_85097a10/image.jpg
 ```
 
 ## 审计用例
 
 ### 1. 追踪特定用户的所有请求
 ```bash
-grep -r "x_user_id.*user_12345" cache/*/request_info.json
+grep -r "x_user_id.*user_12345" /home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/*/request_info.json
 ```
 
 ### 2. 识别特定 IP 的访问
 ```bash
-grep -r "ip_address.*192.168" cache/*/request_info.json | wc -l
+grep -r "ip_address.*192.168" /home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/*/request_info.json | wc -l
 ```
 
 ### 3. 统计访问来源
 ```bash
-for dir in cache/*/request_info.json; do
+for dir in /home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/*/request_info.json; do
   grep '"ip_address"' "$dir" | sed 's/.*: "\([^"]*\)".*/\1/'
 done | sort | uniq -c | sort -nr
 ```
 
 ### 4. 监控异常客户端
 ```bash
-grep -r "x_client_id.*suspicious" cache/*/request_info.json
+grep -r "x_client_id.*suspicious" /home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/*/request_info.json
 ```
 
 ### 5. 分析性能问题
 ```bash
 # 找出最大的请求
-for dir in cache/*/; do
+for dir in /home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/*/; do
   size=$(grep '"content_length"' "$dir/request_info.json" 2>/dev/null)
   echo "$(basename $dir): $size"
 done | sort -t: -k2 -rn | head -10
@@ -164,7 +164,7 @@ done | sort -t: -k2 -rn | head -10
 
 删除 30 天前的缓存：
 ```bash
-find cache/ -type d -mtime +30 -exec rm -rf {} + 2>/dev/null
+find /home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/ -type d -mtime +30 -exec rm -rf {} + 2>/dev/null
 ```
 
 ## 总结

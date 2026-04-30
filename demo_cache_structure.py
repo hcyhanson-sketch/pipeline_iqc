@@ -17,7 +17,7 @@ def demo_cache_structure():
     
     print("""
 【设计原理】
-    任何外部请求都在 cache/ 目录保存
+   任何外部请求都在 /home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache 目录保存
     
     1. 请求层缓存（services/request_cache.py）
        └─ 何时触发：每个 /v1/iqc/infer 请求
@@ -37,7 +37,7 @@ def demo_cache_structure():
          ├─→ 解码图像 (cv2.imdecode)
          │
          ├─→ 缓存输入 ⭐ (cache_input_image)
-         │   └─→ cache/YYYYMMDD_HHMMSS_UUID/
+         │   └─→ /home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/YYYYMMDD_HHMMSS_UUID/
          │       ├─ image.jpg
          │       └─ task.json
          │
@@ -45,7 +45,7 @@ def demo_cache_structure():
          │   │
          │   └─→ (可能) 调用 VL API
          │       └─→ 缓存 VL 交互 ⭐ (_cache_vl_api_interaction)
-         │           └─→ cache/YYYYMMDD_HHMMSS_UUID/vl_api/
+         │           └─→ /home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/YYYYMMDD_HHMMSS_UUID/vl_api/
          │               ├─ payload.json
          │               ├─ response.json
          │               └─ metadata.json
@@ -54,7 +54,7 @@ def demo_cache_structure():
 
 【缓存目录结构】
 
-cache/                           # 当前工作目录下
+/home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/
 │
 ├── 20260429_140000_a1b2c3d4/   # 第 1 个请求（OCR 路径）
 │   ├── image.jpg               # 输入图像
@@ -112,14 +112,14 @@ cache/                           # 当前工作目录下
 【测试】
 
 查看缓存：
-  ls -la cache/
+   ls -la /home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/
   
 查看特定请求：
-  cat cache/20260429_140001_e5f6g7h8/task.json
-  cat cache/20260429_140001_e5f6g7h8/vl_api/payload.json
+   cat /home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/20260429_140001_e5f6g7h8/task.json
+   cat /home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/20260429_140001_e5f6g7h8/vl_api/payload.json
 
 清理缓存：
-  rm -rf cache/  # 删除整个缓存目录
+   rm -rf /home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/  # 删除整个缓存目录
     """)
     
     print("\n" + "=" * 70)

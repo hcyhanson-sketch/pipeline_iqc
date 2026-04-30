@@ -9,30 +9,21 @@ from __future__ import annotations
 import json
 import logging
 from datetime import datetime
-from pathlib import Path
 from uuid import uuid4
 
 import cv2
 
+from .cache_paths import get_cache_root
+
 _LOG = logging.getLogger(__name__)
-
-
-def _create_cache_dir() -> Path:
-    """Create cache directory in current working directory.
-    
-    Returns:
-        Path to cache directory (created if needed)
-    """
-    cache_dir = Path.cwd() / "cache"
-    cache_dir.mkdir(exist_ok=True, parents=True)
-    return cache_dir
 
 
 def cache_input_image(image_bgr, task_data: dict, request=None) -> None:
     """Cache input image from external request with requester info.
     
     Creates directory structure:
-        cache/<YYYYMMDD_HHMMSS_<UUID>>/
+        /home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/
+        <YYYYMMDD_HHMMSS_<UUID>>/
             image.jpg           - input image
             task.json           - task metadata (project/tool/task)
             request_info.json   - requester details (IP, User-Agent, etc.)
@@ -43,7 +34,7 @@ def cache_input_image(image_bgr, task_data: dict, request=None) -> None:
         request: FastAPI Request object (optional, for extracting requester info)
     """
     try:
-        cache_dir = _create_cache_dir()
+        cache_dir = get_cache_root()
         
         # Create subdirectory with timestamp and UUID for fine granularity
         now = datetime.now()

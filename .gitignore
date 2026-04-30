@@ -4,7 +4,6 @@ models/*
 debug/*
 debug*
 templates
-cache/*
 
 __pycache__/
 *.pyc

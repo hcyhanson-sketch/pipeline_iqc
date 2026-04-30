@@ -71,19 +71,19 @@
 ### 1. 追踪特定用户
 ```bash
 # 找出用户 12345 的所有请求
-grep -r "x_user_id.*12345" cache/*/request_info.json
+grep -r "x_user_id.*12345" /home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/*/request_info.json
 
 # 查看结果
-cat cache/20260429_143022_a1b2c3d4/request_info.json
+cat /home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/20260429_143022_a1b2c3d4/request_info.json
 ```
 
 ### 2. 识别异常访问
 ```bash
 # 找出特定 IP 的所有请求
-grep -r "ip_address.*192.168.1" cache/*/request_info.json
+grep -r "ip_address.*192.168.1" /home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/*/request_info.json
 
 # 统计按 IP 访问次数
-for dir in cache/*/; do 
+for dir in /home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/*/; do 
   grep '"ip_address"' "$dir/request_info.json" 2>/dev/null
 done | sort | uniq -c | sort -nr
 ```
@@ -91,10 +91,10 @@ done | sort | uniq -c | sort -nr
 ### 3. 监控代理访问
 ```bash
 # 找出所有经过代理的请求
-grep -l "x_forwarded_for" cache/*/request_info.json
+grep -l "x_forwarded_for" /home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/*/request_info.json
 
 # 查看真实 IP 与代理 IP 的映射
-for dir in cache/*/; do
+for dir in /home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/*/; do
   echo "=== $(basename $dir) ==="
   grep -E '"(ip_address|x_forwarded_for)"' "$dir/request_info.json" 2>/dev/null
 done
@@ -103,7 +103,7 @@ done
 ### 4. 应用版本追踪
 ```bash
 # 统计各客户端应用版本的使用情况
-grep '"x_client_id"' cache/*/request_info.json | \
+grep '"x_client_id"' /home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/*/request_info.json | \
   sed 's/.*: "\([^"]*\)".*/\1/' | \
   sort | uniq -c | sort -nr
 ```
@@ -111,7 +111,7 @@ grep '"x_client_id"' cache/*/request_info.json | \
 ### 5. 性能分析
 ```bash
 # 找出大请求（超过 10MB）
-for dir in cache/*/; do
+for dir in /home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/*/; do
   size=$(grep '"content_length"' "$dir/request_info.json" 2>/dev/null | \
          sed 's/.*: "\([^"]*\)".*/\1/')
   if [ ! -z "$size" ] && [ "$size" -gt 10485760 ]; then
@@ -153,7 +153,7 @@ python audit_requester_info.py 20260429_143022_a1b2c3d4
 
 ### 建议做法
 1. 教育客户端不要在请求头中传递密钥
-2. 定期清理过期缓存：`rm -rf cache/old_date`
+2. 定期清理过期缓存：`rm -rf /home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/old_date`
 3. 对敏感环境限制 cache 目录的读权限
 4. 定期审计异常访问模式
 
@@ -168,5 +168,5 @@ python audit_requester_info.py 20260429_143022_a1b2c3d4
 示例清理脚本（删除 30 天前的缓存）：
 ```bash
 #!/bin/bash
-find cache/ -type d -mtime +30 -exec rm -rf {} + 2>/dev/null
+find /home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/ -type d -mtime +30 -exec rm -rf {} + 2>/dev/null
 ```

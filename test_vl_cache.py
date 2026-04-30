@@ -11,7 +11,12 @@ import numpy as np
 # Add parent to path
 sys.path.insert(0, str(Path(__file__).parent))
 
-from services.vl_client import call_layout_parsing_api
+try:
+    from services.cache_paths import CACHE_ROOT
+    from services.vl_client import call_layout_parsing_api
+except ImportError:
+    from IQC.pipeline_IQC.services.cache_paths import CACHE_ROOT
+    from IQC.pipeline_IQC.services.vl_client import call_layout_parsing_api
 
 
 def test_vl_cache():
@@ -36,7 +41,7 @@ def test_vl_cache():
         return
     
     # Check if cache directory was created
-    cache_dir = Path.cwd() / "cache"
+    cache_dir = CACHE_ROOT
     if cache_dir.exists():
         print(f"\n✓ Cache directory created: {cache_dir}")
         
