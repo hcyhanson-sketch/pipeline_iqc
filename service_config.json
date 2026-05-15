@@ -25,14 +25,14 @@
 
   "routing": [
     {
-      "_comment": "透过率设备（VL模型）— 单表格抽取第3/4列",
+      "_comment": "透过率设备（VL模型）— 返回解析出的全部表格字段（支持多表）",
       "match": {
         "project": "IQC手持设备读数识别",
         "tool": "透过率##"
       },
       "model_profile": "default",
       "pipeline": "vl_table_extract",
-      "postprocess_handler": "vl_table_col34",
+      "postprocess_handler": "vl_tables_raw",
       "params": {
         "requires_template": false,
         "vl_api": {

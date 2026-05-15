@@ -142,17 +142,66 @@ print(response.json())
 }
 ```
 
+**VL 表格模式响应示例**（`tool` 走 VL pipeline，如 `透过率##`）
+
+```json
+{
+  "success": true,
+  "task": {
+    "project": "IQC手持设备读数识别",
+    "tool": "透过率##",
+    "task": "1"
+  },
+  "fields": [
+    {
+      "field_id": 0,
+      "recognized_text": "tables=2",
+      "confidence": 1.0,
+      "iou_with_template": null,
+      "structured_value": {
+        "mode": "vl_tables",
+        "tables": [
+          {
+            "table_index": 0,
+            "row_count": 3,
+            "column_count_max": 4,
+            "rows": [
+              {"row_index": 0, "cells": ["序号", "项目", "标准值", "实测值"]},
+              {"row_index": 1, "cells": ["1", "透过率", "≥90%", "92.5%"]},
+              {"row_index": 2, "cells": ["2", "雾度", "≤1%", "0.8%"]}
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "screens_detected": 1,
+  "matched_count": 0,
+  "unmatched_count": 0
+}
+```
+
 **字段说明**
 
 | 字段 | 说明 |
 |------|------|
 | `success` | 识别是否成功 |
 | `task` | 回显输入的任务信息 |
-| `fields` | 识别到的文本字段数组 |
+| `fields` | 识别到的字段数组 |
 | `fields[].field_id` | 字段编号（从 0 开始） |
-| `fields[].recognized_text` | 识别到的文本内容 |
+| `fields[].recognized_text` | 识别摘要文本；VL 表格模式下为 `"tables=N"` |
 | `fields[].confidence` | 识别置信度（0-1） |
-| `fields[].iou_with_template` | 与模板的 IoU 匹配度（0-1） |
+| `fields[].iou_with_template` | 与模板的 IoU 匹配度（0-1），VL 模式下为 `null` |
+| `fields[].structured_value` | 结构化输出，仅 VL pipeline 返回，见下表 |
+| `structured_value.mode` | 固定为 `"vl_tables"` |
+| `structured_value.tables` | 解析出的表格数组（支持多表） |
+| `structured_value.tables[].table_index` | 表格序号（从 0 开始） |
+| `structured_value.tables[].row_count` | 行数 |
+| `structured_value.tables[].column_count_max` | 最大列数 |
+| `structured_value.tables[].rows` | 行数据数组 |
+| `structured_value.tables[].rows[].row_index` | 行序号（从 0 开始） |
+| `structured_value.tables[].rows[].cells` | 该行各单元格文本列表 |
+| `structured_value.parse_errors` | 解析失败的表格信息（可选，正常时不存在） |
 | `screens_detected` | 检测到的屏幕数 |
 | `matched_count` | 成功匹配的字段数 |
 | `unmatched_count` | 未匹配的字段数 |

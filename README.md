@@ -154,6 +154,35 @@ curl -X POST "http://127.0.0.1:8001/v1/iqc/infer" \
 }
 ```
 
+**VL 表格模式响应**（走 VL pipeline 时，`fields[].structured_value` 包含完整表格结构）：
+
+```json
+{
+  "fields": [
+    {
+      "field_id": 0,
+      "recognized_text": "tables=2",
+      "confidence": 1.0,
+      "iou_with_template": null,
+      "structured_value": {
+        "mode": "vl_tables",
+        "tables": [
+          {
+            "table_index": 0,
+            "row_count": 3,
+            "column_count_max": 4,
+            "rows": [
+              {"row_index": 0, "cells": ["序号", "项目", "标准值", "实测值"]},
+              {"row_index": 1, "cells": ["1", "透过率", "≥90%", "92.5%"]}
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
+```
+
 **常见错误码：**
 - `400`：参数错误（缺字段、图片非法等）
 - `404`：模板不存在

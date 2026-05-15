@@ -43,7 +43,7 @@ try:
     from pipeline_IQC.services.model_registry import ModelRegistry
     from pipeline_IQC.services.resolver import resolve_profile, get_all_resolved_profiles
     from pipeline_IQC.services.orchestrator import run_stages
-    from pipeline_IQC.services.request_cache import cache_input_image
+    from pipeline_IQC.services.request_cache import cache_input_image, cache_response_content
     from pipeline_IQC.stages.base import PipelineEarlyStop
     from pipeline_IQC.schemas.request import parse_task, resolve_template_path
     from pipeline_IQC.schemas.response import build_success_response, build_no_screen_response
@@ -53,7 +53,7 @@ except ImportError:
     from services.model_registry import ModelRegistry
     from services.resolver import resolve_profile, get_all_resolved_profiles
     from services.orchestrator import run_stages
-    from services.request_cache import cache_input_image
+    from services.request_cache import cache_input_image, cache_response_content
     from stages.base import PipelineEarlyStop
     from schemas.request import parse_task, resolve_template_path
     from schemas.response import build_success_response, build_no_screen_response
@@ -133,7 +133,7 @@ async def infer(
         )
 
     # ── 4.5. 缓存外部请求的输入图像 ──
-    cache_input_image(img_orig, task_data, request)
+    request_cache_dir = cache_input_image(img_orig, task_data, request)
 
     # ── 5. 构造上下文 & 执行流水线 ──
     ctx = PipelineContext(
@@ -147,18 +147,24 @@ async def infer(
     try:
         run_stages(ctx)
     except PipelineEarlyStop as e:
+        response_content = build_no_screen_response(task_data, reason=e.reason)
+        cache_response_content(request_cache_dir, response_content, status_code=200)
         return JSONResponse(
             status_code=200,
-            content=build_no_screen_response(task_data, reason=e.reason),
+            content=response_content,
         )
     except Exception as e:
+        detail = f"{type(e).__name__}: {e}"
+        cache_response_content(request_cache_dir, {"detail": detail}, status_code=500)
         raise HTTPException(
             status_code=500,
-            detail=f"{type(e).__name__}: {e}",
+            detail=detail,
         )
 
     # ── 6. 组装响应 ──
-    return JSONResponse(content=build_success_response(ctx, task_data))
+    response_content = build_success_response(ctx, task_data)
+    cache_response_content(request_cache_dir, response_content, status_code=200)
+    return JSONResponse(content=response_content)
 
 
 # ──────────────────────────────────────────────

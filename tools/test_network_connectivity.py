@@ -164,6 +164,45 @@ def _infer_once(base_url, image_path, project, tool, task_id, timeout):
         return False, 0, dt, str(exc)
 
 
+def _print_vl_structured_field(field: dict, idx: int) -> bool:
+    """Print VL structured output when field contains `mode=vl_tables`.
+
+    Returns True if VL structured output was printed, else False.
+    """
+    structured = field.get("structured_value")
+    if not isinstance(structured, dict):
+        return False
+    if structured.get("mode") != "vl_tables":
+        return False
+
+    tables = structured.get("tables", [])
+    if not isinstance(tables, list):
+        tables = []
+
+    print(f"    [{idx}] VL Tables: {len(tables)} table(s)")
+    for t in tables:
+        t_index = t.get("table_index")
+        row_count = t.get("row_count")
+        col_max = t.get("column_count_max")
+        print(f"      - table[{t_index}] rows={row_count}, max_cols={col_max}")
+
+        rows = t.get("rows", [])
+        if isinstance(rows, list):
+            for r in rows:
+                r_index = r.get("row_index")
+                cells = r.get("cells", [])
+                if isinstance(cells, list):
+                    print(f"        row[{r_index}] cells={cells}")
+
+    parse_errors = structured.get("parse_errors", [])
+    if isinstance(parse_errors, list) and parse_errors:
+        print(f"      parse_errors: {len(parse_errors)}")
+        for e in parse_errors:
+            print(f"        - table[{e.get('table_index')}] {e.get('error')}")
+
+    return True
+
+
 def infer_check(
     base_url: str,
     image_path: str,
@@ -220,6 +259,10 @@ def infer_check(
             # 输出识别的内容
             if fields:
                 for idx, field in enumerate(fields):
+                    # 优先展示 VL 结构化输出
+                    if _print_vl_structured_field(field, idx):
+                        continue
+
                     text_val = field.get("recognized_text", "")
                     conf = field.get("confidence", 0)
                     print(f"    [{idx}] Text: '{text_val}' (Confidence: {conf:.2%})")

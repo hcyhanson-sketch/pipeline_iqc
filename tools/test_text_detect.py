@@ -86,7 +86,7 @@ if output and len(output) > 0:
     
     # Check actual output type
     print(f"Output type: {type(result)}")
-    
+    print(f"Output content: {result}")
     # Handle different output formats
     if isinstance(result, dict):
         # If result is a dictionary with 'dt_polys' key

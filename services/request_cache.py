@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import logging
 from datetime import datetime
+from pathlib import Path
 from uuid import uuid4
 
 import cv2
@@ -18,7 +19,7 @@ from .cache_paths import get_cache_root
 _LOG = logging.getLogger(__name__)
 
 
-def cache_input_image(image_bgr, task_data: dict, request=None) -> None:
+def cache_input_image(image_bgr, task_data: dict, request=None) -> Path | None:
     """Cache input image from external request with requester info.
     
     Creates directory structure:
@@ -70,9 +71,35 @@ def cache_input_image(image_bgr, task_data: dict, request=None) -> None:
             json.dump(request_info, f, indent=2, ensure_ascii=False)
         
         _LOG.info(f"Input request cached to {request_dir}")
+        return request_dir
         
     except Exception as e:
         _LOG.warning(f"Failed to cache input request: {e}")
+        return None
+
+
+def cache_response_content(request_dir: Path | None, response_content: dict, status_code: int = 200) -> None:
+    """Cache API response content into request cache directory.
+
+    Args:
+        request_dir: Request cache directory returned by ``cache_input_image``.
+        response_content: Response JSON body sent to client.
+        status_code: HTTP response status code.
+    """
+    if request_dir is None:
+        return
+
+    try:
+        payload = {
+            "timestamp": datetime.now().isoformat(),
+            "status_code": status_code,
+            "response": response_content,
+        }
+        response_path = request_dir / "response.json"
+        with open(response_path, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2, ensure_ascii=False)
+    except Exception as e:
+        _LOG.warning(f"Failed to cache response content: {e}")
 
 
 def _extract_request_info(request, timestamp: datetime) -> dict:

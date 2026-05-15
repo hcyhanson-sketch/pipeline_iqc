@@ -14,10 +14,10 @@ from __future__ import annotations
 import re as _re
 try:
     from pipeline_IQC.stages.base import register
-    from pipeline_IQC.utils.html_table_extract import extract_col3_col4
+    from pipeline_IQC.utils.html_table_extract import extract_table_fields
 except ImportError:
     from stages.base import register
-    from utils.html_table_extract import extract_col3_col4
+    from utils.html_table_extract import extract_table_fields
 
 
 # ─────────────────────────────────────────────
@@ -84,13 +84,13 @@ def _pp_strip_unit(ctx) -> tuple:
     return processed, meta
 
 
-def _pp_vl_table_col34(ctx) -> tuple:
-    """VL handler: extract values from HTML table columns 3 and 4.
+def _pp_vl_tables_raw(ctx) -> tuple:
+    """VL handler: return parsed fields for all extracted HTML tables.
 
-    Hard-fail policy as requested:
-    - no table => error
-    - more than one table => error
-    - malformed html => error
+    Behavior:
+    - no table => return empty tables list
+    - multiple tables => return all parsed tables
+    - malformed table => skip that table and record parse error
     """
     src = (ctx.recognition_results or [])
     if not src:
@@ -101,25 +101,29 @@ def _pp_vl_table_col34(ctx) -> tuple:
     if not isinstance(html_tables, list):
         raise RuntimeError("VL postprocess failed: invalid table payload")
 
-    if len(html_tables) == 0:
-        raise RuntimeError("VL postprocess failed: no HTML table found")
-    if len(html_tables) > 1:
-        raise RuntimeError(
-            f"VL postprocess failed: expected exactly 1 HTML table, got {len(html_tables)}"
-        )
-
-    table_html = html_tables[0]
-    rows = extract_col3_col4(table_html)  # may raise ValueError
+    tables = []
+    parse_errors = []
+    for i, table_html in enumerate(html_tables):
+        try:
+            parsed = extract_table_fields(table_html)
+            tables.append({
+                "table_index": i,
+                **parsed,
+            })
+        except ValueError as e:
+            parse_errors.append({
+                "table_index": i,
+                "error": str(e),
+            })
 
     structured = {
-        "mode": "table_col34",
-        "columns": [3, 4],
-        "rows": rows,
+        "mode": "vl_tables",
+        "tables": tables,
     }
+    if parse_errors:
+        structured["parse_errors"] = parse_errors
 
-    # recognized_text keeps backward compatibility while carrying summary
-    flat_values = [f"{r['col3']}|{r['col4']}" for r in rows]
-    text = "; ".join(flat_values)
+    text = f"tables={len(tables)}"
 
     processed = [{
         "field_id": 0,
@@ -129,16 +133,16 @@ def _pp_vl_table_col34(ctx) -> tuple:
         "structured_value": structured,
         "postprocess_input": {
             "table_count": len(html_tables),
-            "rows_count": len(rows),
-            "table_html_preview": table_html[:300],
+            "parsed_table_count": len(tables),
+            "parse_error_count": len(parse_errors),
         },
     }]
 
     meta = {
         "enabled": True,
         "regex_rules_count": 0,
-        "applied_rules": len(rows),
-        "note": "vl_table_col34 extracted",
+        "applied_rules": len(tables),
+        "note": "vl tables extracted",
         "project": ctx.task.get("project", ""),
         "task": ctx.task,
     }
@@ -152,7 +156,7 @@ def _pp_vl_table_col34(ctx) -> tuple:
 POSTPROCESS_HANDLERS: dict[str, callable] = {
     "default": _pp_default,
     "strip_unit": _pp_strip_unit,
-    "vl_table_col34": _pp_vl_table_col34,
+    "vl_tables_raw": _pp_vl_tables_raw,
 }
 
 

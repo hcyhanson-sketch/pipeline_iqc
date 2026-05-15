@@ -90,3 +90,50 @@ def extract_col3_col4(table_html: str) -> list[dict]:
         raise ValueError("No usable values found in table columns 3 and 4")
 
     return out
+
+
+def extract_table_fields(table_html: str) -> dict:
+    """Extract all parsed fields from a single HTML table.
+
+    Returns:
+      {
+        "rows": [
+          {"row_index": int, "cells": [str, ...]},
+          ...
+        ],
+        "row_count": int,
+        "column_count_max": int,
+      }
+
+    Raises ValueError on malformed/unusable html.
+    """
+    if not isinstance(table_html, str) or "<table" not in table_html.lower():
+        raise ValueError("Invalid HTML: no <table> tag found")
+
+    parser = _SimpleTableParser()
+    try:
+        parser.feed(table_html)
+        parser.close()
+    except Exception as e:
+        raise ValueError(f"Malformed HTML table: {e}")
+
+    rows = parser.rows
+    if not rows:
+        raise ValueError("Malformed HTML table: no rows parsed")
+
+    rows_out = []
+    max_cols = 0
+    for i, row in enumerate(rows):
+        cells = [str(c).strip() for c in row]
+        rows_out.append({
+            "row_index": i,
+            "cells": cells,
+        })
+        if len(cells) > max_cols:
+            max_cols = len(cells)
+
+    return {
+        "rows": rows_out,
+        "row_count": len(rows_out),
+        "column_count_max": max_cols,
+    }
