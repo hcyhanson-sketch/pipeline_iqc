@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import shutil
 from datetime import datetime
 from pathlib import Path
 from uuid import uuid4
@@ -17,6 +18,53 @@ import cv2
 from .cache_paths import get_cache_root
 
 _LOG = logging.getLogger(__name__)
+
+
+def cleanup_old_request_cache(retention_days: int = 7) -> int:
+    """Remove request cache subdirectories older than ``retention_days``.
+
+    Args:
+        retention_days: Keep days window. ``<=0`` means no cleanup.
+
+    Returns:
+        Number of deleted request directories.
+    """
+    if retention_days <= 0:
+        return 0
+
+    cache_dir = get_cache_root()
+    cutoff_ts = datetime.now().timestamp() - retention_days * 24 * 3600
+    deleted = 0
+
+    try:
+        for child in cache_dir.iterdir():
+            if not child.is_dir():
+                continue
+            # request cache folder format: YYYYMMDD_HHMMSS_xxxxxxxx
+            # fallback to mtime only for robustness.
+            try:
+                is_old = child.stat().st_mtime < cutoff_ts
+            except OSError:
+                continue
+
+            if not is_old:
+                continue
+
+            try:
+                shutil.rmtree(child)
+                deleted += 1
+            except Exception as e:
+                _LOG.warning(f"Failed to remove old cache dir {child}: {e}")
+    except Exception as e:
+        _LOG.warning(f"Failed to scan cache root for cleanup: {e}")
+
+    if deleted:
+        _LOG.info(
+            "Request cache cleanup done: retention_days=%s, deleted=%s",
+            retention_days,
+            deleted,
+        )
+    return deleted
 
 
 def cache_input_image(image_bgr, task_data: dict, request=None) -> Path | None:

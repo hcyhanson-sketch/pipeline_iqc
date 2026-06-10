@@ -40,20 +40,30 @@ from fastapi.responses import JSONResponse
 try:
     from pipeline_IQC.utils.pipeline_config import load_config
     from pipeline_IQC.services.context import PipelineContext, NoOpDebugFolder
+    from pipeline_IQC.utils.pipeline_utils import DebugFolder
     from pipeline_IQC.services.model_registry import ModelRegistry
     from pipeline_IQC.services.resolver import resolve_profile, get_all_resolved_profiles
     from pipeline_IQC.services.orchestrator import run_stages
-    from pipeline_IQC.services.request_cache import cache_input_image, cache_response_content
+    from pipeline_IQC.services.request_cache import (
+        cache_input_image,
+        cache_response_content,
+        cleanup_old_request_cache,
+    )
     from pipeline_IQC.stages.base import PipelineEarlyStop
     from pipeline_IQC.schemas.request import parse_task, resolve_template_path
     from pipeline_IQC.schemas.response import build_success_response, build_no_screen_response
 except ImportError:
     from utils.pipeline_config import load_config
     from services.context import PipelineContext, NoOpDebugFolder
+    from utils.pipeline_utils import DebugFolder
     from services.model_registry import ModelRegistry
     from services.resolver import resolve_profile, get_all_resolved_profiles
     from services.orchestrator import run_stages
-    from services.request_cache import cache_input_image, cache_response_content
+    from services.request_cache import (
+        cache_input_image,
+        cache_response_content,
+        cleanup_old_request_cache,
+    )
     from stages.base import PipelineEarlyStop
     from schemas.request import parse_task, resolve_template_path
     from schemas.response import build_success_response, build_no_screen_response
@@ -132,8 +142,21 @@ async def infer(
             detail="Cannot decode uploaded image. Please upload a valid jpg/png file.",
         )
 
+    # ── 4.4. 定期清理旧请求缓存（按天） ──
+    if bool(_global_config.get("cache_cleanup_enabled", True)):
+        retention_days = int(_global_config.get("cache_retention_days", 7))
+        cleanup_old_request_cache(retention_days=retention_days)
+
     # ── 4.5. 缓存外部请求的输入图像 ──
     request_cache_dir = cache_input_image(img_orig, task_data, request)
+
+    # ── 4.6. 服务端详细调试（与 batch_test 类似的阶段产物） ──
+    # 默认开启；可在 service_config.json 通过 "service_debug": false 关闭。
+    service_debug_enabled = bool(_global_config.get("service_debug", True))
+    if service_debug_enabled and request_cache_dir is not None:
+        debug_obj = DebugFolder(str(request_cache_dir / "debug"))
+    else:
+        debug_obj = NoOpDebugFolder()
 
     # ── 5. 构造上下文 & 执行流水线 ──
     ctx = PipelineContext(
@@ -141,13 +164,30 @@ async def infer(
         task=task_data,
         template_path=template_path,
         cfg=profile,
-        debug=NoOpDebugFolder(),
+        debug=debug_obj,
     )
 
     try:
         run_stages(ctx)
     except PipelineEarlyStop as e:
         response_content = build_no_screen_response(task_data, reason=e.reason)
+        if service_debug_enabled and request_cache_dir is not None:
+            debug_obj.save_json(
+                "summary",
+                "pipeline_results.json",
+                {
+                    "input_image": str(request_cache_dir / "image.jpg"),
+                    "template_image": template_path,
+                    "screens_detected": len(ctx.screens or []),
+                    "matched_fields": len(ctx.matched or []),
+                    "unmatched_fields": len(ctx.unmatched or []),
+                    "unmatched_frames_info": ctx.unmatched or [],
+                    "all_recognition_results": ctx.postprocess_results or ctx.recognition_results or [],
+                    "postprocess": ctx.postprocess_meta or {},
+                    "stopped_early": True,
+                    "stop_reason": e.reason,
+                },
+            )
         cache_response_content(request_cache_dir, response_content, status_code=200)
         return JSONResponse(
             status_code=200,
@@ -155,6 +195,22 @@ async def infer(
         )
     except Exception as e:
         detail = f"{type(e).__name__}: {e}"
+        if service_debug_enabled and request_cache_dir is not None:
+            debug_obj.save_json(
+                "summary",
+                "pipeline_results.json",
+                {
+                    "input_image": str(request_cache_dir / "image.jpg"),
+                    "template_image": template_path,
+                    "screens_detected": len(ctx.screens or []),
+                    "matched_fields": len(ctx.matched or []),
+                    "unmatched_fields": len(ctx.unmatched or []),
+                    "unmatched_frames_info": ctx.unmatched or [],
+                    "all_recognition_results": ctx.postprocess_results or ctx.recognition_results or [],
+                    "postprocess": ctx.postprocess_meta or {},
+                    "error": detail,
+                },
+            )
         cache_response_content(request_cache_dir, {"detail": detail}, status_code=500)
         raise HTTPException(
             status_code=500,
@@ -163,6 +219,21 @@ async def infer(
 
     # ── 6. 组装响应 ──
     response_content = build_success_response(ctx, task_data)
+    if service_debug_enabled and request_cache_dir is not None:
+        debug_obj.save_json(
+            "summary",
+            "pipeline_results.json",
+            {
+                "input_image": str(request_cache_dir / "image.jpg"),
+                "template_image": template_path,
+                "screens_detected": len(ctx.screens or []),
+                "matched_fields": len(ctx.matched or []),
+                "unmatched_fields": len(ctx.unmatched or []),
+                "unmatched_frames_info": ctx.unmatched or [],
+                "all_recognition_results": ctx.postprocess_results or ctx.recognition_results or [],
+                "postprocess": ctx.postprocess_meta or {},
+            },
+        )
     cache_response_content(request_cache_dir, response_content, status_code=200)
     return JSONResponse(content=response_content)
 

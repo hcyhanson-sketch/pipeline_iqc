@@ -23,7 +23,27 @@ def stage_recognize_text(ctx):
     margin = ctx.cfg.get("crop_margin", 5)
     results = []
 
-    for det in (ctx.matched or []):
+    # Candidate regions priority:
+    # 1) full deskewed image (for template-free digital-meter mode)
+    # 2) template-matched boxes (legacy standard mode)
+    # 3) text detections (template-free fallback mode)
+    if bool(ctx.cfg.get("recognize_full_deskew", False)):
+        candidates = [{
+            "frame_id": 0,
+            "bbox": [0, 0, int(ctx.deskewed.shape[1]), int(ctx.deskewed.shape[0])],
+            "iou_with_template": 1.0,
+        }]
+    elif ctx.matched:
+        candidates = list(ctx.matched)
+    else:
+        candidates = []
+        for i, det in enumerate(ctx.text_detections or []):
+            item = det.copy()
+            item.setdefault("frame_id", i)
+            item.setdefault("iou_with_template", 1.0)
+            candidates.append(item)
+
+    for det in candidates:
         fid = det.get("frame_id", 0)
         x1, y1, x2, y2 = det["bbox"]
         x1, y1 = max(0, x1 - margin), max(0, y1 - margin)
