@@ -64,7 +64,7 @@ def print_requester_audit(cache_dir: Optional[Path] = None):
         print(f"  📅 时间: {task_info.get('timestamp', 'N/A')}")
         print(f"  📍 来源 IP: {req_info.get('ip_address', 'N/A')}")
         print(f"  🖥️  浏览器: {req_info.get('user_agent', 'N/A')[:70]}...")
-        print(f"  🎯 任务: {task_info.get('project')}/{task_info.get('tool')}/{task_info.get('task')}")
+        print(f"  🎯 任务: {task_info.get('project')}/{task_info.get('device')}/{task_info.get('task')}")
         print(f"  🖼️  图像尺寸: {task_info.get('image_shape')}")
         
         # 显示更多详细信息

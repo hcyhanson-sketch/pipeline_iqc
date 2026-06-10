@@ -57,7 +57,7 @@ run_stages(ctx)  # 可能调用 VL API
 
 ### 请求层（所有请求）
 - ✓ `image.jpg` - JPEG 编码的输入图像
-- ✓ `task.json` - 请求元信息（project/tool/task/timestamp/...）
+- ✓ `task.json` - 请求元信息（project/device/task/timestamp/...）
 - ✓ `request_info.json` - 请求人信息（IP/User-Agent/端口/语言偏好等） 🆕
 
 ### VL API 层（仅 VL 请求）

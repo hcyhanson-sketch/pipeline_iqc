@@ -119,7 +119,7 @@ curl http://127.0.0.1:8001/health
 - `image`：图片文件（jpg/png）
 - `task`：JSON 字符串，包含以下字段
   - `project`：项目名称（如 `iqc`）
-  - `tool`：设备标识，格式为 `设备名称#型号#厂商`（后两项可缺省）
+  - `device`：设备标识，格式为 `设备名称#型号#厂商`（后两项可缺省）
   - `task`：任务序号（如 `1`）
 
 **示例：**
@@ -127,7 +127,7 @@ curl http://127.0.0.1:8001/health
 ```bash
 curl -X POST "http://127.0.0.1:8001/v1/iqc/infer" \
   -F 'image=@data/test_images/Image_1.jpg' \
-  -F 'task={"project":"iqc","tool":"万用表#287C#Fluke","task":"1"}'
+  -F 'task={"project":"iqc","device":"万用表#287C#Fluke","task":"1"}'
 ```
 
 **成功响应：**
@@ -137,7 +137,7 @@ curl -X POST "http://127.0.0.1:8001/v1/iqc/infer" \
   "success": true,
   "task": {
     "project": "iqc",
-    "tool": "万用表#287C#Fluke",
+    "device": "万用表#287C#Fluke",
     "task": "1"
   },
   "fields": [
@@ -203,7 +203,7 @@ python tools/test_api.py
 # 指定参数
 python tools/test_api.py --url http://127.0.0.1:8001 \
                          --project iqc \
-                         --tool "万用表#287C#Fluke" \
+                         --device "万用表#287C#Fluke" \
                          --task 1 \
                          --image data/test_images/Image_4.jpg
 ```
@@ -219,7 +219,7 @@ python tools/test_network_connectivity.py
 # 指定参数
 python tools/test_network_connectivity.py --url http://172.16.92.211:8001 \
                                           --project iqc \
-                                          --tool "万用表#287C#Fluke" \
+                                          --device "万用表#287C#Fluke" \
                                           --task 1
 ```
 
@@ -245,7 +245,7 @@ templates/
 **匹配规则：**
 1. 按设备名称匹配（不区分大小写）
 2. 若存在同名设备的多个版本，再按型号/厂商精确匹配
-3. 支持向后兼容的旧格式：`devices/<tool>/task_<id>.png`
+3. 支持向后兼容的旧格式：`devices/<device>/task_<id>.png`
 
 ---
 
@@ -363,13 +363,13 @@ pipeline_IQC/
 {
   "routing": [
     {
-      "match": {"project": "iqc", "tool": "万用表#287C#Fluke", "task": "1"},
+      "match": {"project": "iqc", "device": "万用表#287C#Fluke", "task": "1"},
       "model_profile": "hiq_acc",
       "pipeline": "standard",
       "postprocess_handler": "meter_v1"
     },
     {
-      "match": {"project": "iqc", "tool": "万用表#287C#Fluke"},
+      "match": {"project": "iqc", "device": "万用表#287C#Fluke"},
       "model_profile": "hiq_fast",
       "pipeline": "fast",
       "postprocess_handler": "meter_v1"
@@ -387,7 +387,7 @@ pipeline_IQC/
 当请求为：
 
 ```json
-{"project":"iqc","tool":"万用表#287C#Fluke","task":"1"}
+{"project":"iqc","device":"万用表#287C#Fluke","task":"1"}
 ```
 
 会命中第一条规则（不会继续匹配后面的规则）。
@@ -453,7 +453,7 @@ pipeline_IQC/
   },
   "routing": [
     {
-      "match": {"project": "iqc", "tool": "万用表#287C#Fluke"},
+      "match": {"project": "iqc", "device": "万用表#287C#Fluke"},
       "model_profile": "hiq_fast",
       "pipeline": "fast",
       "params": {"iou_threshold": 0.1}
@@ -464,14 +464,14 @@ pipeline_IQC/
 
 ### 4) 推荐配置顺序（避免误命中）
 
-- 先写“最具体”规则（project+tool+task）
-- 再写“中等粒度”规则（project+tool）
+- 先写“最具体”规则（project+device+task）
+- 再写“中等粒度”规则（project+device）
 - 最后写“兜底”规则（project）
 
 示例顺序：
 
-1. `{"match":{"project":"iqc","tool":"A","task":"1"}}`
-2. `{"match":{"project":"iqc","tool":"A"}}`
+1. `{"match":{"project":"iqc","device":"A","task":"1"}}`
+2. `{"match":{"project":"iqc","device":"A"}}`
 3. `{"match":{"project":"iqc"}}`
 
 ### 5) 常见错误与排查

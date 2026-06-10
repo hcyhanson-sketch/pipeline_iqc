@@ -17,7 +17,7 @@
 ```
 /home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/20260429_173400_85097a10/
 ├── image.jpg              # 输入图像
-├── task.json              # 任务信息 (project/tool/task)
+├── task.json              # 任务信息 (project/device/task)
 ├── request_info.json      # 🆕 请求人详细信息
 └── vl_api/                # (仅 VL 请求)
     ├── payload.json

@@ -10,7 +10,7 @@
   # 指定图像和项目/设备/任务信息
   python test_api.py --image /path/to/image.jpg \\
                      --project iqc \\
-                     --tool "万用表#287C#Fluke" \\
+                     --device "万用表#287C#Fluke" \\
                      --task 1
 
   # 指定服务地址（默认 localhost:8001）
@@ -42,7 +42,7 @@ except ImportError:
 DEFAULT_SERVICE_URL = "http://localhost:8001"
 DEFAULT_IMAGE = "data/test_images/Image_4.jpg"
 DEFAULT_PROJECT = "iqc"
-DEFAULT_TOOL = "万用表#"
+DEFAULT_DEVICE = "万用表#"
 DEFAULT_TASK = "1"
 DEFAULT_DEVICE_NAME = "测试设备"
 
@@ -72,7 +72,7 @@ def test_infer(
     base_url: str,
     image_path: str,
     project: str,
-    tool: str,
+    device: str,
     task: str,
     device_name: str = "",
     extra_fields: dict = None,
@@ -82,7 +82,7 @@ def test_infer(
     print("[Test] POST /v1/iqc/infer  (正常请求)")
     print(f"  Image   : {image_path}")
     print(f"  project : {project}")
-    print(f"  tool    : {tool}")
+    print(f"  device  : {device}")
     print(f"  task    : {task}")
 
     if not os.path.exists(image_path):
@@ -92,7 +92,7 @@ def test_infer(
     # 新格式：数组形式
     task_payload = [
         {"project": project},
-        {"tool": tool},
+        {"device": device},
         {"task": task},
         {"device_name": device_name},
     ]
@@ -135,13 +135,13 @@ def test_infer(
 def test_bad_task(base_url: str, image_path: str):
     """验证缺失必填字段时返回 400。"""
     print("\n" + "=" * 60)
-    print("[Test] POST /v1/iqc/infer  (缺少 tool → 期望 400)")
+    print("[Test] POST /v1/iqc/infer  (缺少 device → 期望 400)")
 
     if not os.path.exists(image_path):
         print(f"  [SKIP] Image not found: {image_path}")
         return
 
-    bad_task = [{"project": "iqc"}, {"task": "1"}]  # 故意缺少 tool
+    bad_task = [{"project": "iqc"}, {"task": "1"}]  # 故意缺少 device
     with open(image_path, "rb") as f:
         files = {"image": (os.path.basename(image_path), f, "image/jpeg")}
         data = {"task": json.dumps(bad_task)}
@@ -169,7 +169,7 @@ def test_missing_template(base_url: str, image_path: str):
 
     task = [
         {"project": "iqc"},
-        {"tool": "NONEXISTENT_DEVICE"},
+        {"device": "NONEXISTENT_DEVICE"},
         {"task": "99999"},
     ]
     with open(image_path, "rb") as f:
@@ -200,7 +200,8 @@ def parse_args():
     parser.add_argument("--url", default=DEFAULT_SERVICE_URL, help="服务地址")
     parser.add_argument("--image", default=DEFAULT_IMAGE, help="测试图像路径")
     parser.add_argument("--project", default=DEFAULT_PROJECT, help="项目名，如 iqc／点检")
-    parser.add_argument("--tool", default=DEFAULT_TOOL, help="设备标识：设备名称#型号#厂商（后两项可缺省）")
+    parser.add_argument("--device", dest="device", default=DEFAULT_DEVICE, help="设备标识：设备名称#型号#厂商（后两项可缺省）")
+    parser.add_argument("--tool", dest="device", help=argparse.SUPPRESS)
     parser.add_argument("--task", default=DEFAULT_TASK, help="任务序号，如 1 或 task_1")
     parser.add_argument("--device-name", default=DEFAULT_DEVICE_NAME, help="设备名称")
     return parser.parse_args()
@@ -222,7 +223,7 @@ if __name__ == "__main__":
         base_url=base_url,
         image_path=args.image,
         project=args.project,
-        tool=args.tool,
+        device=args.device,
         task=args.task,
         device_name=args.device_name,
         extra_fields={"operator": "test_script"},

@@ -39,7 +39,7 @@ class PipelineContext:
 
     # ── Inputs (required at construction) ──
     image: np.ndarray               # original image (BGR numpy array)
-    task: dict                      # {"project", "tool", "task", ...}
+    task: dict                      # {"project", "device", "task", ...}
     template_path: str              # absolute path to template image
     cfg: dict                       # merged runtime config (model paths, thresholds, …)
 

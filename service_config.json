@@ -1,5 +1,5 @@
 {
-  "_comment": "微服务配置（路由+编排+算子三层架构）。model_profiles 定义模型组，pipelines 定义 stage 链，routing 按 project/tool/task 匹配 profile。",
+  "_comment": "微服务配置（路由+编排+算子三层架构）。model_profiles 定义模型组，pipelines 定义 stage 链，routing 按 project/device/task 匹配 profile。",
   "service_debug": true,
   "cache_cleanup_enabled": false,
   "cache_retention_days": 15,
@@ -37,7 +37,7 @@
       "_comment": "透过率设备（VL模型）— 返回解析出的全部表格字段（支持多表）",
       "match": {
         "project": "IQC手持设备读数识别",
-        "tool": "透过率##"
+        "device": "透过率##"
       },
       "model_profile": "default",
       "pipeline": "vl_table_extract",
@@ -60,7 +60,7 @@
       "_comment": "手机马达转速测试仪",
       "match": {
         "project": "IQC手持设备读数识别",
-        "tool": "手机马达转速测试仪"
+        "device": "手机马达转速测试仪"
       },
       "model_profile": "default",
       "pipeline": "motor_speed_no_template",

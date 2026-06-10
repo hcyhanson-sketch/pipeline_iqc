@@ -74,12 +74,12 @@ def cache_input_image(image_bgr, task_data: dict, request=None) -> Path | None:
         /home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/
         <YYYYMMDD_HHMMSS_<UUID>>/
             image.jpg           - input image
-            task.json           - task metadata (project/tool/task)
+            task.json           - task metadata (project/device/task)
             request_info.json   - requester details (IP, User-Agent, etc.)
     
     Args:
         image_bgr: Input image (BGR format from cv2.imdecode)
-        task_data: Parsed task dict with keys: project, tool, task
+        task_data: Parsed task dict with keys: project, device, task
         request: FastAPI Request object (optional, for extracting requester info)
     """
     try:
@@ -104,7 +104,7 @@ def cache_input_image(image_bgr, task_data: dict, request=None) -> Path | None:
             "timestamp": now.isoformat(),
             "request_id": f"{timestamp}_{uuid_str}",
             "project": task_data.get("project"),
-            "tool": task_data.get("tool"),
+            "device": task_data.get("device"),
             "task": task_data.get("task"),
             "image_shape": list(image_bgr.shape) if hasattr(image_bgr, "shape") else None,
         }

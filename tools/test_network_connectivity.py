@@ -19,7 +19,7 @@
   # 指定图片和任务参数（工具格式：设备名#型号#厂商，其中型号和厂商可选）
   python test_network_connectivity.py \\
       --image data/test_images/Image_1.jpg \\
-      --project iqc --tool "万用表#287C#Fluke" --task 1
+    --project iqc --device "万用表#287C#Fluke" --task 1
 """
 
 from __future__ import annotations
@@ -40,7 +40,7 @@ DEFAULT_URL = "http://172.16.92.211:8001"
 DEFAULT_TIMEOUT = 10
 DEFAULT_IMAGE = "data/test_images/Image_4.jpg"
 DEFAULT_PROJECT = "IQC手持设备读数识别"
-DEFAULT_TOOL = "透过率##"
+DEFAULT_DEVICE = "透过率##"
 DEFAULT_TASK = "1"
 
 
@@ -136,10 +136,10 @@ def build_multipart_form(fields: Dict[str, str], file_field: str, file_path: str
     return body, content_type_header
  
 
-def _infer_once(base_url, image_path, project, tool, task_id, timeout):
+def _infer_once(base_url, image_path, project, device, task_id, timeout):
     """Single inference request with timing."""
     task_json = json.dumps(
-        [{"project": project}, {"tool": tool}, {"task": task_id}],
+        [{"project": project}, {"device": device}, {"task": task_id}],
         ensure_ascii=False,
     )
     body, content_type_header = build_multipart_form(
@@ -207,14 +207,14 @@ def infer_check(
     base_url: str,
     image_path: str,
     project: str,
-    tool: str,
+    device: str,
     task_id: str,
     timeout: int,
 ) -> bool:
     print_header("[Check] POST /v1/iqc/infer")
     print(f"  Image   : {image_path}")
     print(f"  project : {project}")
-    print(f"  tool    : {tool}")
+    print(f"  device  : {device}")
     print(f"  task    : {task_id}")
 
     if not os.path.isfile(image_path):
@@ -223,7 +223,7 @@ def infer_check(
 
     # 新 API 格式：数组形式
     task_json = json.dumps(
-        [{"project": project}, {"tool": tool}, {"task": task_id}],
+        [{"project": project}, {"device": device}, {"task": task_id}],
         ensure_ascii=False,
     )
     body, content_type_header = build_multipart_form(
@@ -285,7 +285,7 @@ def concurrency_check(
     base_url: str,
     image_path: str,
     project: str,
-    tool: str,
+    device: str,
     task_id: str,
     timeout: int,
     concurrency: int,
@@ -308,7 +308,7 @@ def concurrency_check(
     with ThreadPoolExecutor(max_workers=concurrency) as executor:
         futures = [
             executor.submit(
-                _infer_once, base_url, image_path, project, tool, task_id, timeout
+                _infer_once, base_url, image_path, project, device, task_id, timeout
             )
             for _ in range(total_requests)
         ]
@@ -348,7 +348,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--no-infer", action="store_true", help="跳过 /v1/iqc/infer 推理测试")
     parser.add_argument("--image", default=DEFAULT_IMAGE, help="推理测试图像路径")
     parser.add_argument("--project", default=DEFAULT_PROJECT, help="项目名称")
-    parser.add_argument("--tool", default=DEFAULT_TOOL, help="工具/设备型号")
+    parser.add_argument("--device", dest="device", default=DEFAULT_DEVICE, help="设备标识：设备名称#型号#厂商（后两项可缺省）")
+    parser.add_argument("--tool", dest="device", help=argparse.SUPPRESS)
     parser.add_argument("--task", default=DEFAULT_TASK, help="任务序号，例如 1")
     parser.add_argument("--concurrency", type=int, default=1, help="并发数（同时飞行请求数）")
     parser.add_argument("--requests", type=int, default=1, help="总请求数")
@@ -378,7 +379,7 @@ def main() -> int:
                 base_url=base_url,
                 image_path=args.image,
                 project=args.project,
-                tool=args.tool,
+                device=args.device,
                 task_id=args.task,
                 timeout=max(args.timeout, 30),
                 concurrency=args.concurrency,
@@ -389,7 +390,7 @@ def main() -> int:
                 base_url=base_url,
                 image_path=args.image,
                 project=args.project,
-                tool=args.tool,
+                device=args.device,
                 task_id=args.task,
                 timeout=max(args.timeout, 30),
             )

@@ -2,7 +2,7 @@
 
 架构：路由层 + 流程编排层 + 算子层
   - 本文件只负责 HTTP 参数解析 / 响应组装（API 路由层）
-  - services/resolver.py     按 project/tool/task 匹配 routing 规则 → profile
+    - services/resolver.py     按 project/device/task 匹配 routing 规则 → profile
   - services/orchestrator.py  按 profile 的 stages 线性执行
   - stages/*.py               各算子实现（可插拔）
   - services/model_registry.py 全局模型缓存（按路径去重）
@@ -17,10 +17,10 @@ API:
   POST /v1/iqc/infer        上传图像 + 任务 JSON → 返回识别结果
 
 任务 JSON（数组格式）：
-  [{"project": "iqc"}, {"tool": "万用表#287C#Fluke"}, {"task": "1"}]
+    [{"project": "iqc"}, {"device": "万用表#287C#Fluke"}, {"task": "1"}]
 
 说明：
-  tool 支持“设备名称#型号#厂商”，后两项可缺省。
+    device 支持“设备名称#型号#厂商”，后两项可缺省。
 """
 
 import argparse
@@ -99,9 +99,9 @@ async def infer(
         ...,
         description=(
             "任务 JSON，支持数组格式："
-            '[{"project":"iqc"},{"tool":"万用表#287C#Fluke"},{"task":"1"}]；'
-            "tool 支持 设备名称#型号#厂商（后两项可缺省）；"
-            "必填字段：project, tool, task"
+            '[{"project":"iqc"},{"device":"万用表#287C#Fluke"},{"task":"1"}]；'
+            "device 支持 设备名称#型号#厂商（后两项可缺省）；"
+            "必填字段：project, device, task"
         ),
     ),
 ):
@@ -113,7 +113,7 @@ async def infer(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
-    # ── 2. 路由决策：project/tool/task → profile ──
+    # ── 2. 路由决策：project/device/task → profile ──
     try:
         profile = resolve_profile(task_data, _global_config)
     except ValueError as e:

@@ -53,7 +53,7 @@ Content-Type: multipart/form-data
 ```json
 {
   "project": "iqc",
-  "tool": "万用表#287C#Fluke",
+  "device": "万用表#287C#Fluke",
   "task": "1"
 }
 ```
@@ -62,7 +62,7 @@ Content-Type: multipart/form-data
 ```json
 [
   {"project": "iqc"},
-  {"tool": "万用表#287C#Fluke"},
+  {"device": "万用表#287C#Fluke"},
   {"task": "1"}
 ]
 ```
@@ -72,10 +72,10 @@ Content-Type: multipart/form-data
 | 字段 | 必填 | 说明 | 示例 |
 |------|------|------|------|
 | `project` | ✅ | 项目名称 | `iqc`、`点检` |
-| `tool` | ✅ | 设备标识，格式 `设备名#型号#厂商` | `万用表#287C#Fluke`<br>`兆欧表#BFN-TR1800`<br>`光照度测试仪` |
+| `device` | ✅ | 设备标识，格式 `设备名#型号#厂商` | `万用表#287C#Fluke`<br>`兆欧表#BFN-TR1800`<br>`光照度测试仪` |
 | `task` | ✅ | 任务序号 | `1`、`2` 等 |
 
-**tool 字段说明**
+**device 字段说明**
 
 - **格式**：`设备名称#型号#厂商`
 - **后两项**：可缺省（仅设备名时无需 `#`）
@@ -92,7 +92,7 @@ Content-Type: multipart/form-data
 ```bash
 curl -X POST "http://127.0.0.1:8001/v1/iqc/infer" \
   -F 'image=@image.jpg' \
-  -F 'task={"project":"iqc","tool":"万用表#287C#Fluke","task":"1"}'
+  -F 'task={"project":"iqc","device":"万用表#287C#Fluke","task":"1"}'
 ```
 
 **Python requests 示例**
@@ -105,7 +105,7 @@ files = {"image": open("万用表_2.jpg", "rb")}
 data = {
     "task": json.dumps({
         "project": "iqc",
-        "tool": "万用表#287C#Fluke",
+        "device": "万用表#287C#Fluke",
         "task": "1"
     }, ensure_ascii=False)
 }
@@ -125,7 +125,7 @@ print(response.json())
   "success": true,
   "task": {
     "project": "iqc",
-    "tool": "万用表#287C#Fluke",
+    "device": "万用表#287C#Fluke",
     "task": "1"
   },
   "fields": [
@@ -142,14 +142,14 @@ print(response.json())
 }
 ```
 
-**VL 表格模式响应示例**（`tool` 走 VL pipeline，如 `透过率##`）
+**VL 表格模式响应示例**（`device` 走 VL pipeline，如 `透过率##`）
 
 ```json
 {
   "success": true,
   "task": {
     "project": "IQC手持设备读数识别",
-    "tool": "透过率##",
+    "device": "透过率##",
     "task": "1"
   },
   "fields": [
@@ -210,11 +210,11 @@ print(response.json())
 
 **HTTP 400 - 请求参数错误**
 ```json
-{"detail": "Missing required field: 'tool'"}
+{"detail": "Missing required field: 'device'"}
 ```
 
 常见原因：
-- 缺少必填字段（project/tool/task）
+- 缺少必填字段（project/device/task）
 - JSON 格式非法
 - 图片无法解码
 
@@ -224,7 +224,7 @@ print(response.json())
 ```
 
 解决方案：
-- 确认 tool 名称拼写无误
+- 确认 device 名称拼写无误
 - 确认模板文件已上传到服务器
 
 **HTTP 500 - 服务内部错误**
@@ -238,9 +238,9 @@ print(response.json())
 
 ## 速查表
 
-### 常用 tool 示例
+### 常用 device 示例
 
-| 设备名 | tool 值 | 备注 |
+| 设备名 | device 值 | 备注 |
 |--------|--------|------|
 | 万用表 | `万用表#287C#Fluke` | 含型号和厂商 |
 | | `万用表#287C` | 省略厂商 |

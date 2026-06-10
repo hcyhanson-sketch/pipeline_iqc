@@ -5,7 +5,7 @@ in the routing config's ``postprocess_handler`` field.
 
 Example config snippet::
 
-    {"match": {"project": "iqc", "tool": "ZN00001232"},
+    {"match": {"project": "iqc", "device": "ZN00001232"},
      "postprocess_handler": "strip_unit", ...}
 """
 

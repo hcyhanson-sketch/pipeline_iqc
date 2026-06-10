@@ -46,7 +46,7 @@
 ```
 /home/hanchuanyi/workspace/data/IQC/debug_cache/pipeline_IQC/calling_in_cache/20260429_143024_e5f6g7h8/
 ├── image.jpg                    # 输入图像（由 cache_input_image 创建）
-├── task.json                    # 任务信息（project/tool/task）
+├── task.json                    # 任务信息（project/device/task）
 ├── request_info.json            # 请求人详细信息（新增）
 └── vl_api/                      # VL API 交互详情
     ├── payload.json             # VL API 请求负载
@@ -69,7 +69,7 @@
   "timestamp": "2026-04-29T14:30:22.123456",
   "request_id": "20260429_143022_a1b2c3d4",
   "project": "iqc",
-  "tool": "万用表#287C#Fluke",
+  "device": "万用表#287C#Fluke",
   "task": "1",
   "image_shape": [1080, 1920, 3]
 }
@@ -160,7 +160,7 @@
 
 ### 请求级调试
 - **验证输入图像** - 检查 `image.jpg` 确认发送的图像
-- **追踪任务信息** - 检查 `task.json` 中的 project/tool/task 参数
+- **追踪任务信息** - 检查 `task.json` 中的 project/device/task 参数
 - **审计请求人** - 检查 `request_info.json` 中的 IP、用户代理等
 - **追踪请求历史** - 按时间戳遍历新缓存目录，关联请求人信息
 

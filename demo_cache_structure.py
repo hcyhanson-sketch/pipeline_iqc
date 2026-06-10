@@ -58,7 +58,7 @@ def demo_cache_structure():
 │
 ├── 20260429_140000_a1b2c3d4/   # 第 1 个请求（OCR 路径）
 │   ├── image.jpg               # 输入图像
-│   └── task.json               # 任务信息: {project, tool, task, ...}
+│   └── task.json               # 任务信息: {project, device, task, ...}
 │
 ├── 20260429_140001_e5f6g7h8/   # 第 2 个请求（VL 路径）
 │   ├── image.jpg               # 输入图像
@@ -80,7 +80,7 @@ def demo_cache_structure():
 
 ② task.json
    - 请求的任务元信息
-   - 内容：{timestamp, request_id, project, tool, task, image_shape}
+   - 内容：{timestamp, request_id, project, device, task, image_shape}
 
 ③ vl_api/payload.json (仅 VL 请求)
    - VL API 请求载荷

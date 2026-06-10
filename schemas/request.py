@@ -16,7 +16,7 @@ def _norm(s: str) -> str:
 
 
 def _split_tool(tool_text: str) -> tuple[str, str, str]:
-    """Split tool text as ``name#model#vendor`` (model/vendor optional)."""
+    """Split device text as ``name#model#vendor`` (model/vendor optional)."""
     raw = str(tool_text or "").strip()
     if not raw:
         return "", "", ""
@@ -30,7 +30,7 @@ def _split_tool(tool_text: str) -> tuple[str, str, str]:
 
 
 def _canonicalize_tool(tool_text: str) -> str:
-    """Canonicalize tool text when model/vendor are omitted.
+    """Canonicalize device text when model/vendor are omitted.
 
     Examples:
       透过率##  -> 透过率
@@ -72,9 +72,9 @@ def _resolve_project_dir(devices_root: str, project: str) -> str | None:
 
 
 def _find_similar_tools(candidates: list[str], req_tool: str, limit: int = 3) -> list[str]:
-    """Find up to `limit` tools with similar prefix to req_tool.
+    """Find up to `limit` devices with similar prefix to req_tool.
 
-    Returns list of similar tool names, sorted by relevance.
+    Returns list of similar device names, sorted by relevance.
     """
     req_name, _, _ = _split_tool(req_tool)
     req_name_n = _norm(req_name)
@@ -121,7 +121,7 @@ def _pick_device_dir(candidates_root: str, req_tool: str) -> str:
     req_vendor_n = _norm(req_vendor)
 
     if not req_name_n:
-        raise ValueError("Invalid tool value: empty device name")
+        raise ValueError("Invalid device value: empty device name")
 
     try:
         dir_names = [
@@ -187,7 +187,7 @@ def _pick_device_dir(candidates_root: str, req_tool: str) -> str:
 
     raise FileNotFoundError(
         "Ambiguous device template directory. "
-        f"tool={req_tool!r}, candidates={vendor_filtered}. "
+        f"device={req_tool!r}, candidates={vendor_filtered}. "
         "Please provide full form: 设备名称#型号#厂商"
     )
 
@@ -197,11 +197,11 @@ def parse_task(task_json_str: str) -> dict:
 
     Supports array format::
 
-        [{"project":"iqc"}, {"tool":"ZN00001232"}, {"task":"task_1"}]
+        [{"project":"iqc"}, {"device":"ZN00001232"}, {"task":"task_1"}]
 
     and flat object format::
 
-        {"project":"iqc", "tool":"ZN00001232", "task":"1"}
+        {"project":"iqc", "device":"ZN00001232", "task":"1"}
 
     Raises ``ValueError`` on invalid input.
     """
@@ -223,13 +223,17 @@ def parse_task(task_json_str: str) -> dict:
             "task must be a JSON object or an array of JSON objects"
         )
 
-    required = ["project", "tool", "task"]
+    if task.get("device") is None and task.get("tool") is not None:
+        task["device"] = task.get("tool")
+
+    required = ["project", "device", "task"]
     missing = [f for f in required if not task.get(f)]
     if missing:
         raise ValueError(f"Missing required task fields: {missing}")
 
     # Compatibility: 透过率## should be treated the same as 透过率.
-    task["tool"] = _canonicalize_tool(task.get("tool", ""))
+    task["device"] = _canonicalize_tool(task.get("device", ""))
+    task.pop("tool", None)
 
     return task
 
@@ -240,13 +244,13 @@ def resolve_template_path(task: dict, templates_root: str) -> str:
     New convention:
     ``<templates_root>/devices/<project>/<device_dir>/task_<x>.png``
 
-    ``tool`` value supports ``设备名#型号#厂商`` (model/vendor optional).
+    ``device`` value supports ``设备名#型号#厂商`` (model/vendor optional).
     If multiple device directories share the same device name, model/vendor
     are used for disambiguation.
 
     Backward compatibility:
     if project-level directory is missing, fallback to old path
-    ``<templates_root>/devices/<tool>/task_<x>.png``.
+    ``<templates_root>/devices/<device>/task_<x>.png``.
 
     ``task`` field accepts ``'1'`` or ``'task_1'``.
 
@@ -258,7 +262,7 @@ def resolve_template_path(task: dict, templates_root: str) -> str:
         )
 
     project = str(task.get("project", "")).strip()
-    tool = str(task["tool"]).strip()
+    device = str(task["device"]).strip()
     task_val = str(task["task"]).strip()
 
     if re.fullmatch(r"task_\d+", task_val):
@@ -276,24 +280,24 @@ def resolve_template_path(task: dict, templates_root: str) -> str:
     # Prefer new structure: devices/<project>/<device_dir>/task_x.png
     project_dir = _resolve_project_dir(devices_root, project)
     if project_dir:
-        picked_device_dir = _pick_device_dir(project_dir, tool)
+        picked_device_dir = _pick_device_dir(project_dir, device)
         template_path = os.path.join(picked_device_dir, f"{task_name}.png")
         if os.path.exists(template_path):
             return template_path
 
         raise FileNotFoundError(
-            f"Template not found for project={project!r}, tool={tool!r}, "
+            f"Template not found for project={project!r}, device={device!r}, "
             f"task={task_val!r} (resolved as {task_name!r}). "
             f"Expected path: {template_path}"
         )
 
-    # Fallback old structure: devices/<tool>/task_x.png
-    legacy_path = os.path.join(devices_root, tool, f"{task_name}.png")
+    # Fallback old structure: devices/<device>/task_x.png
+    legacy_path = os.path.join(devices_root, device, f"{task_name}.png")
     if os.path.exists(legacy_path):
         return legacy_path
 
     raise FileNotFoundError(
-        f"Template not found for project={project!r}, tool={tool!r}, "
+        f"Template not found for project={project!r}, device={device!r}, "
         f"task={task_val!r} (resolved as {task_name!r}). "
         f"Tried new layout under project dir and legacy path: {legacy_path}"
     )
