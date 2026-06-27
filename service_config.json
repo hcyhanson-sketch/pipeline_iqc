@@ -7,11 +7,11 @@
   "model_profiles": {
     "default": {
       "_comment": "默认模型组（IQC + 点检 共用）",
-      "screen_detect_model": "/home/hanchuanyi/workspace/IQC/pipeline_IQC/models/screen_detect_model/_all_img_bigimgsize/weights/best.pt",
+      "screen_detect_model": "/home/hanchuanyi/workspace/data/model_hub/IQC/信息抽提/屏幕检测/20260605/_all_img_bigimgsize/weights/best.pt",
       "det_model": "PP-OCRv5_server_det",
-      "det_model_dir": "/home/hanchuanyi/workspace/IQC/PaddleOCR/inference/iqc_text_detect/PP-OCRv5_server_det_20260317_1+9/best_accuracy",
+      "det_model_dir": "/home/hanchuanyi/workspace/data/model_hub/IQC/信息抽提/文本检测/20260317/PP-OCRv5_server_det_20260317_1+9/best_accuracy",
       "rec_model": "PP-OCRv5_mobile_rec",
-      "rec_model_dir": "/home/hanchuanyi/workspace/IQC/pipeline_IQC/models/text_rec_model/mobile",
+      "rec_model_dir": "/home/hanchuanyi/workspace/data/model_hub/IQC/信息抽提/文本识别/20260519/mobile",
       "device": "gpu:1",
       "templates_root": "/home/hanchuanyi/workspace/IQC/pipeline_IQC/templates",
       "iou_threshold": 0.0,
@@ -75,6 +75,13 @@
     {
       "_comment": "IQC 项目 — 默认模型 + 标准流程",
       "match": {"project": "IQC手持设备读数识别"},
+      "model_profile": "default",
+      "pipeline": "standard",
+      "postprocess_handler": "default"
+    },
+    {
+      "_comment": "台式设备信息抽取 — 默认模型 + 标准流程",
+      "match": {"project": "台式设备信息抽取"},
       "model_profile": "default",
       "pipeline": "standard",
       "postprocess_handler": "default"

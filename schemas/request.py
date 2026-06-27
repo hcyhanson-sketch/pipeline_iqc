@@ -277,27 +277,31 @@ def resolve_template_path(task: dict, templates_root: str) -> str:
 
     devices_root = os.path.join(templates_root, "devices")
 
-    # Prefer new structure: devices/<project>/<device_dir>/task_x.png
+    exts = (".png", ".jpg", ".jpeg")
+
+    # Prefer new structure: devices/<project>/<device_dir>/task_x.(png|jpg|jpeg)
     project_dir = _resolve_project_dir(devices_root, project)
     if project_dir:
         picked_device_dir = _pick_device_dir(project_dir, device)
-        template_path = os.path.join(picked_device_dir, f"{task_name}.png")
-        if os.path.exists(template_path):
-            return template_path
+        for ext in exts:
+            template_path = os.path.join(picked_device_dir, f"{task_name}{ext}")
+            if os.path.exists(template_path):
+                return template_path
 
         raise FileNotFoundError(
             f"Template not found for project={project!r}, device={device!r}, "
             f"task={task_val!r} (resolved as {task_name!r}). "
-            f"Expected path: {template_path}"
+            f"Expected one of: {[os.path.join(picked_device_dir, f'{task_name}{e}') for e in exts]}"
         )
 
-    # Fallback old structure: devices/<device>/task_x.png
-    legacy_path = os.path.join(devices_root, device, f"{task_name}.png")
-    if os.path.exists(legacy_path):
-        return legacy_path
+    # Fallback old structure: devices/<device>/task_x.(png|jpg|jpeg)
+    for ext in exts:
+        legacy_path = os.path.join(devices_root, device, f"{task_name}{ext}")
+        if os.path.exists(legacy_path):
+            return legacy_path
 
     raise FileNotFoundError(
         f"Template not found for project={project!r}, device={device!r}, "
         f"task={task_val!r} (resolved as {task_name!r}). "
-        f"Tried new layout under project dir and legacy path: {legacy_path}"
+        f"Tried new layout under project dir and legacy paths under devices/{device}/"
     )

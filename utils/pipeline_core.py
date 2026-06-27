@@ -341,9 +341,9 @@ class Pipeline:
         input_img_name = Path(self.cfg.get("input", "")).stem
         output_dir = self.cfg.get("output", "output")
         output_with_ts = self._insert_timestamp_after_first_debug(output_dir)
-        # Do not auto-create an extra "debug" directory level.
-        # Keep per-image subfolder to avoid file name collisions in batch mode.
-        self.debug = DebugFolder(os.path.join(output_with_ts, input_img_name))
+        # Batch mode: write debug artifacts directly under correct/
+        # and move to error/ only when prediction fails.
+        self.debug = DebugFolder(os.path.join(output_with_ts, "correct", input_img_name))
 
     def _run_single(self, input_path: str, output_dir: str):
         """Run pipeline for one input/output pair."""
@@ -406,8 +406,15 @@ class Pipeline:
 
         # ensure screen detection model exists
         screen_model = self.cfg.get("screen_detect_model")
-        if not screen_model or not os.path.exists(screen_model):
-            raise FileNotFoundError(f"screen_detect_model not found: {screen_model}")
+        if not screen_model:
+            raise FileNotFoundError("screen_detect_model is empty")
+        if not os.path.isfile(screen_model):
+            if os.path.isdir(screen_model):
+                raise FileNotFoundError(
+                    "screen_detect_model must be a file path, got directory: "
+                    f"{screen_model}. Please specify .../weights/best.pt"
+                )
+            raise FileNotFoundError(f"screen_detect_model file not found: {screen_model}")
 
         # Initialize debug folder now that input name is known
         self.cfg["input"] = input_path

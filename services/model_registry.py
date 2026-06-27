@@ -7,6 +7,7 @@ reuse one instance, saving GPU memory.
 
 from __future__ import annotations
 
+import os
 import threading
 from typing import Any
 
@@ -24,6 +25,22 @@ class ModelRegistry:
     @classmethod
     def get_yolo(cls, model_path: str):
         """Get or load a YOLO model by weight path."""
+        if not model_path:
+            raise ValueError(
+                "screen_detect_model is empty. Please provide a concrete weight file path, "
+                "e.g. /path/to/weights/best.pt"
+            )
+        if os.path.isdir(model_path):
+            raise ValueError(
+                "screen_detect_model points to a directory, not a model file: "
+                f"{model_path}. Please specify a concrete file, e.g. .../weights/best.pt"
+            )
+        if not os.path.isfile(model_path):
+            raise FileNotFoundError(
+                "screen_detect_model file not found: "
+                f"{model_path}. Please provide a valid file path (e.g. .../weights/best.pt)"
+            )
+
         with cls._lock:
             if model_path not in cls._yolo_cache:
                 from ultralytics import YOLO
